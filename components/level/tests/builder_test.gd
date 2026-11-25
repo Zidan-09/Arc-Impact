@@ -145,9 +145,11 @@ func _case_legacy_ground() -> int:
 	return 0
 
 
-## Contorno do mundo: 4 paredes de metal invisíveis com a face interna
-## alinhada a `world_bounds` (fallback: `play_bounds`), física de
-## ricochete pleno e ciclo de vida no grupo "level_spawned".
+## Contorno do mundo: 4 paredes de metal invisíveis com laterais/base de
+## face interna alinhada a `world_bounds` (fallback: `play_bounds`), TOPO
+## elevado até o céu (`sky_rect`: limite do tiro com força máxima, onde
+## nenhum arco válido alcança), física de ricochete pleno e ciclo de vida
+## no grupo "level_spawned".
 func _case_boundary() -> int:
 	var def := LevelDefinition.new()
 	def.world_bounds = Rect2(100, 50, 1280, 720)
@@ -171,6 +173,17 @@ func _case_boundary() -> int:
 	var bounds := LevelBuilder.boundary_rect(def)
 	if not bounds.is_equal_approx(def.world_bounds):
 		return _fail("boundary_rect ignorou world_bounds: %s" % str(bounds))
+	var sky := LevelBuilder.sky_rect(def)
+	# Teto no limite do tiro máximo: acima do ápice balístico (v²/2g) com
+	# folga — nenhum arco válido encosta lá em cima.
+	var apex := (def.base_shot_speed * def.base_shot_speed) / (2.0 * 980.0)
+	if not sky.position.y < bounds.position.y - LevelBuilder.MAX_MUZZLE_LIFT - apex:
+		return _fail("teto baixo demais para o tiro máximo: %s" % str(sky))
+	if not is_equal_approx(sky.position.x, bounds.position.x) or not is_equal_approx(sky.end.x, bounds.end.x):
+		return _fail("céu desalinhado na horizontal: %s" % str(sky))
+	var tops := 0
+	var sides := 0
+	var bases := 0
 	for body in root_node.get_children():
 		if not (body is StaticBody2D):
 			return _fail("parede '%s' não é StaticBody2D" % body.name)
@@ -184,9 +197,21 @@ func _case_boundary() -> int:
 		var rect := _wall_rect(solid)
 		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			return _fail("parede sem shape retangular válido")
-		# Face interna alinhada à borda da arena (tolerância de 1px).
-		if not _face_on_bounds(rect, bounds):
-			return _fail("parede %s fora do contorno %s" % [str(rect), str(bounds)])
+		# Laterais/base: face interna na borda da arena. Topo: face
+		# interna no teto do céu (nenhum tiro válido alcança).
+		if is_equal_approx(rect.end.y, sky.position.y):
+			tops += 1
+		elif is_equal_approx(rect.position.y, bounds.end.y):
+			bases += 1
+		elif is_equal_approx(rect.end.x, bounds.position.x) or is_equal_approx(rect.position.x, bounds.end.x):
+			sides += 1
+			# Laterais selam os cantos: sobem do topo do céu à base.
+			if not (rect.position.y <= sky.position.y and rect.end.y >= bounds.end.y):
+				return _fail("lateral sem selar o canto: %s" % str(rect))
+		else:
+			return _fail("parede %s fora do contorno %s / céu %s" % [str(rect), str(bounds), str(sky)])
+	if tops != 1 or bases != 1 or sides != 2:
+		return _fail("contorno sem topo/base/laterais (topo=%d base=%d laterais=%d)" % [tops, bases, sides])
 	# Fallback: bounds degenerados usam play_bounds (mesmo critério da câmera).
 	var legacy := LevelDefinition.new()
 	legacy.world_bounds = Rect2.ZERO
@@ -205,15 +230,6 @@ func _wall_rect(body: StaticBody2D) -> Rect2:
 				var size: Vector2 = (shape as RectangleShape2D).size
 				return Rect2(body.global_position - size * 0.5, size)
 	return Rect2()
-
-
-## Uma das faces do AABB coincide com uma borda da arena (a parede fica
-## POR FORA, só encostando — espessura para o lado de fora).
-func _face_on_bounds(rect: Rect2, bounds: Rect2) -> bool:
-	return is_equal_approx(rect.end.x, bounds.position.x) \
-		or is_equal_approx(rect.position.x, bounds.end.x) \
-		or is_equal_approx(rect.end.y, bounds.position.y) \
-		or is_equal_approx(rect.position.y, bounds.end.y)
 
 
 func _fail(message: String) -> int:
