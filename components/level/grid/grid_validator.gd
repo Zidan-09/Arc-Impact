@@ -442,11 +442,53 @@ static func _cell_entry(from: Vector2, to: Vector2, grid: GridState, cell: Vecto
 	return {"point": from + d * t_enter, "normal": normal}
 
 
+## Ponto e normal da parede do contorno do mundo atingida pelo segmento
+## (from→to) que escapa de `phase` (a face interna das paredes coincide
+## com as bordas — ver LevelBuilder.build_boundary). Método dos slabs no
+## retângulo da fase, invertido: o ponto de partida está DENTRO e o de
+## chegada FORA, então a face é a de menor t de SAÍDA. Canto (saída exata
+## pela quina) soma as normais, como `_cell_entry`/CCD. Retorna {} quando
+## o segmento não escapa (nada a refletir).
+static func _phase_wall_entry(from: Vector2, to: Vector2, phase: Rect2) -> Dictionary:
+	if phase.has_point(to):
+		return {}
+	var d := to - from
+	if d == Vector2.ZERO:
+		return {}
+	var tx := INF
+	var ty := INF
+	if absf(d.x) > 0.000001:
+		var t_edge := (phase.position.x - from.x) / d.x if d.x < 0.0 else (phase.end.x - from.x) / d.x
+		var y_at := from.y + d.y * t_edge
+		if t_edge >= 0.0 and t_edge <= 1.0 and y_at >= phase.position.y and y_at <= phase.end.y:
+			tx = t_edge
+	if absf(d.y) > 0.000001:
+		var t_edge := (phase.position.y - from.y) / d.y if d.y < 0.0 else (phase.end.y - from.y) / d.y
+		var x_at := from.x + d.x * t_edge
+		if t_edge >= 0.0 and t_edge <= 1.0 and x_at >= phase.position.x and x_at <= phase.end.x:
+			ty = t_edge
+	if is_inf(tx) and is_inf(ty):
+		return {}
+	var normal: Vector2
+	if absf(tx - ty) <= 0.000001:
+		normal = Vector2(-signf(d.x), -signf(d.y)).normalized()
+	elif tx < ty:
+		normal = Vector2(-signf(d.x), 0.0)
+	else:
+		normal = Vector2(0.0, -signf(d.y))
+	if normal == Vector2.ZERO:
+		return {}
+	var t_hit := minf(tx, ty)
+	return {"point": from + d * t_hit, "normal": normal}
+
+
 ## Amostra o envelope do canhão sobre a GRADE (não só a geometria) e
 ## classifica cada arco pelo que ele ENCONTRA no caminho. Física real do
 ## jogo, sem simulação paralela: gravidade do projeto, boca via
 ## Cannon.muzzle_state_for, captura do alvo pelo GravityArea, desaceleração
-## de travessia, piso que segura a bala e ricochete no metal.
+## de travessia, piso que segura a bala, ricochete no metal e contorno do
+## mundo (as 4 paredes de LevelBuilder.build_boundary rebatem em espelho
+## perfeito via `_phase_wall_entry` — o tiro nunca escapa da fase).
 ##
 ## Regras de munição usadas (as mesmas do jogo):
 ##  - vidro: 1 hit e quebra => atravessa NO MESMO disparo, x0.85;
@@ -454,7 +496,8 @@ static func _cell_entry(from: Vector2, to: Vector2, grid: GridState, cell: Vecto
 ##    de pedra no caminho custa 2 tiros;
 ##  - metal: indestrutível => NÃO atravessa: o PhysicsMaterial dele
 ##    (restituição 1, atrito 0) devolve a bala em espelho perfeito
-##    (`_cell_entry` + reflexão). Ricochete não custa munição.
+##    (`_cell_entry` + reflexão). Ricochete não custa munição (vale para
+##    o metal do cenário E para as paredes do contorno).
 ##
 ## Métricas:
 ##  - reachable: arcos que chegam ao alvo (campo de captura);
@@ -491,7 +534,6 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 	# campo já dilatado + raio da bala cobre a captura por sobreposição.
 	var capture := MaterialRules.target_gravity_radius() + BULLET_RADIUS
 	var phase := grid.phase_bounds()
-	var kill := phase.grow(300.0)
 	var dt := 1.0 / 60.0
 	# Malha densa só em cima de ~45°: é ali que existe (ou não) o "arco
 	# alto livre" — banda estreita de força que a malha grossa atravessa e
@@ -524,6 +566,24 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 				if _segment_hits_circle(pos, nxt, target_pos, capture):
 					hit = true
 					break
+				# Contorno do mundo (LevelBuilder.build_boundary): a face
+				# interna das 4 paredes coincide com `phase` e rebate com
+				# física de metal (espelho perfeito). O solver reflete o
+				# segmento que cruzaria a borda e segue a simulação — o
+				# tiro nunca escapa, então a "morte" fora da fase não
+				# existe mais (antes: break no `kill` de +300px).
+				var wall := _phase_wall_entry(pos, nxt, phase)
+				if not wall.is_empty():
+					var normal: Vector2 = wall["normal"]
+					var vn := vel.dot(normal)
+					if vn >= 0.0:
+						break # raspando/saindo: arco degenerado
+					vel -= normal * (2.0 * vn)
+					bounces += 1
+					if bounces > MAX_BOUNCES:
+						break
+					pos = (wall["point"] as Vector2) + vel.normalized() * CONTACT_EPSILON
+					continue
 				var cell := grid.cell_of(nxt)
 				if cell.x < 0:
 					break
@@ -556,8 +616,6 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 					pos = (contact["point"] as Vector2) + vel.normalized() * CONTACT_EPSILON
 					continue
 				pos = nxt
-				if pos.y > phase.end.y or not kill.has_point(pos):
-					break
 				if GridState.is_obstacle(v) and not passed.has(cell):
 					passed[cell] = true
 					vel *= PASS_RETAIN

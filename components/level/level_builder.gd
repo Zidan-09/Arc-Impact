@@ -20,10 +20,24 @@ const GROUND_FROM_X := 50.0
 const GROUND_TO_X := 1250.0
 const GROUND_SCALE := Vector2(0.2, 0.2)
 
+## Contorno do mundo: barreira física invisível que prende o disparo na
+## fase. Quatro paredes (esquerda/direita/topo/base) com a física do metal
+## (PhysicsMaterial bounce 1.0 / friction 0.0 — ricochete pleno, sem perda
+## de energia) posicionadas POR FORA de `world_bounds`, com a face interna
+## alinhada às bordas. É o que permite fases com ricochetes longos e arcos
+## altos: em vez de escapar para o vazio, a bala rebate e volta ao jogo.
+## Grupo próprio ("world_boundary") para o feedback de impacto da bala
+## (`Bullet._impact_material` => metal) + "level_spawned" para o ciclo de
+## vida (limpeza na troca de fase). Sem sprite: invisível de propósito —
+## o rebote acontece na borda da arena enquadrada pela câmera.
+const BOUNDARY_GROUP := "world_boundary"
+const BOUNDARY_THICKNESS := 100.0
+
 
 ## Monta a fase em `world` (contêiner em (0,0): posição local == global).
 ## Retorna {"target", "obstacles": Array, "floors": Array,
-## "structures": Array, "cannon_position": Vector2, "cannon_scale": ...}.
+## "structures": Array, "boundary": Node2D,
+## "cannon_position": Vector2, "cannon_scale": ...}.
 func build(world: Node2D, def: LevelDefinition) -> Dictionary:
 	clear(world)
 	await world.get_tree().physics_frame
@@ -60,8 +74,10 @@ func build(world: Node2D, def: LevelDefinition) -> Dictionary:
 		target.add_to_group("level_spawned")
 		world.add_child(target)
 	var floors := build_floor(world, def)
+	var boundary := build_boundary(world, def)
 	return {"target": target, "obstacles": obstacles, "floors": floors,
-		"structures": structures, "cannon_position": def.cannon_position,
+		"structures": structures, "boundary": boundary,
+		"cannon_position": def.cannon_position,
 		"cannon_scale": def.cannon_scale}
 
 
@@ -100,3 +116,57 @@ func build_ground(world: Node2D) -> Array:
 		floors.append(floor)
 		x += 100.0
 	return floors
+
+
+## Contorno do mundo (ver consts acima): um Node2D invisível com 4
+## StaticBody2D filhos (esquerda/direita/topo/base) de `BOUNDARY_THICKNESS`
+## px, faces internas alinhadas às bordas de `def.world_bounds` (fallback:
+## `play_bounds`, mesmo critério da câmera em `game.gd`). Física de metal
+## (bounce 1.0 / friction 0.0): o rebote vem do motor + CCD da bala, sem
+## código de gameplay — a peça não tem hit(), então `Bullet` trata o
+## impacto como metal (onomatopeia + SFX de metal, sem destruir nada).
+static func boundary_rect(def: LevelDefinition) -> Rect2:
+	var bounds := def.world_bounds
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		bounds = def.play_bounds
+	return bounds
+
+
+func build_boundary(world: Node2D, def: LevelDefinition) -> Node2D:
+	var root := Node2D.new()
+	root.name = "WorldBoundary"
+	root.add_to_group("level_spawned")
+	root.add_to_group(BOUNDARY_GROUP)
+	var mat := PhysicsMaterial.new()
+	mat.friction = 0.0
+	mat.bounce = 1.0
+	var bounds := boundary_rect(def)
+	var half := BOUNDARY_THICKNESS * 0.5
+	var walls := [
+		# Esquerda: centro meia-espessura à esquerda da borda.
+		[Vector2(bounds.position.x - half, bounds.get_center().y),
+			Vector2(BOUNDARY_THICKNESS, bounds.size.y + BOUNDARY_THICKNESS * 2.0)],
+		# Direita: espelho.
+		[Vector2(bounds.end.x + half, bounds.get_center().y),
+			Vector2(BOUNDARY_THICKNESS, bounds.size.y + BOUNDARY_THICKNESS * 2.0)],
+		# Topo: centro meia-espessura acima da borda.
+		[Vector2(bounds.get_center().x, bounds.position.y - half),
+			Vector2(bounds.size.x, BOUNDARY_THICKNESS)],
+		# Base: espelho.
+		[Vector2(bounds.get_center().x, bounds.end.y + half),
+			Vector2(bounds.size.x, BOUNDARY_THICKNESS)],
+	]
+	for wall in walls:
+		var body := StaticBody2D.new()
+		body.physics_material_override = mat
+		body.position = wall[0]
+		body.add_to_group("level_spawned")
+		body.add_to_group(BOUNDARY_GROUP)
+		var shape := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = wall[1]
+		shape.shape = rect
+		body.add_child(shape)
+		root.add_child(body)
+	world.add_child(root)
+	return root

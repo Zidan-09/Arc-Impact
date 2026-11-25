@@ -1,8 +1,9 @@
 extends SceneTree
 ## Teste do LevelBuilder (docs/plan.md, Etapa 7): concretiza a composição
 ## aprovada sem decidir nada — floors, structures, obstáculos, alvo com
-## rotação e pose do canhão; rebuild idêntico; def legada sem floors usa
-## a faixa plana legada.
+## rotação e pose do canhão, mais o contorno do mundo (barreira física
+## invisível); rebuild idêntico; def legada sem floors usa a faixa plana
+## legada.
 ## Roda headless, sem framework e sem abrir cena:
 ##   godot --headless --path . -s res://components/level/tests/builder_test.gd
 
@@ -16,6 +17,7 @@ func _run_all() -> void:
 	var failures: int = 0
 	failures += await _case_composition_build()
 	failures += await _case_legacy_ground()
+	failures += await _case_boundary()
 	if failures == 0:
 		print("BUILDER_TEST: PASS")
 	else:
@@ -69,16 +71,24 @@ func _case_composition_build() -> int:
 	root.add_child(world_b)
 	var first := await builder.build(world_a, def)
 	var second := await builder.build(world_b, def)
-	# 2 obstáculos + 1 alvo + 2 floors + 1 viga = 6 filhos.
-	if world_a.get_child_count() != 6 or world_b.get_child_count() != 6:
-		return _fail("filhos: %d/%d (esperado 6/6)" % [world_a.get_child_count(), world_b.get_child_count()])
-	for i in 6:
+	# 2 obstáculos + 1 alvo + 2 floors + 1 viga + 1 contorno = 7 filhos.
+	# O contorno (WorldBoundary/Node2D) carrega as 4 paredes StaticBody2D.
+	if world_a.get_child_count() != 7 or world_b.get_child_count() != 7:
+		return _fail("filhos: %d/%d (esperado 7/7)" % [world_a.get_child_count(), world_b.get_child_count()])
+	for i in 7:
 		var node_a := world_a.get_child(i) as Node2D
 		var node_b := world_b.get_child(i) as Node2D
-		if node_a.position != node_b.position or node_a.scale != node_b.scale:
-			return _fail("layouts divergem no filho %d" % i)
 		if not node_a.is_in_group("level_spawned"):
 			return _fail("filho %d fora do grupo level_spawned" % i)
+		if node_a.name == "WorldBoundary" or node_b.name == "WorldBoundary":
+			# Contorno: 4 paredes físicas, sem pose comparável.
+			if node_a.name != node_b.name:
+				return _fail("layouts divergem no filho %d" % i)
+			if (node_a.get_child_count() != 4) or (node_b.get_child_count() != 4):
+				return _fail("contorno sem as 4 paredes no filho %d" % i)
+			continue
+		if node_a.position != node_b.position or node_a.scale != node_b.scale:
+			return _fail("layouts divergem no filho %d" % i)
 	var target_a: Target = first["target"]
 	if target_a == null or target_a.position != Vector2(1150, 580):
 		return _fail("alvo ausente ou fora de posição")
@@ -90,14 +100,16 @@ func _case_composition_build() -> int:
 		return _fail("floors: %d (esperado 2)" % (first["floors"] as Array).size())
 	if (first["structures"] as Array).size() != 1:
 		return _fail("structures: %d (esperado 1)" % (first["structures"] as Array).size())
+	if first["boundary"] == null or not is_instance_valid(first["boundary"]):
+		return _fail("contorno do mundo ausente")
 	if first["cannon_position"] != Vector2(200, 465):
 		return _fail("pose do canhão divergente")
 	if first["cannon_scale"] != Vector2(0.2, 0.2):
 		return _fail("escala do canhão divergente")
 	# Rebuild no mesmo mundo: limpa antes, contagem estável.
 	await builder.build(world_a, def)
-	if world_a.get_child_count() != 6:
-		return _fail("rebuild deixou %d filhos (esperado 6)" % world_a.get_child_count())
+	if world_a.get_child_count() != 7:
+		return _fail("rebuild deixou %d filhos (esperado 7)" % world_a.get_child_count())
 	return 0
 
 
@@ -120,15 +132,88 @@ func _case_legacy_ground() -> int:
 	var world := Node2D.new()
 	root.add_child(world)
 	var built := await builder.build(world, def)
-	# 1 obstáculo + 1 alvo + 13 tiles legados = 15 filhos.
-	if world.get_child_count() != 15:
-		return _fail("legado: %d filhos (esperado 15)" % world.get_child_count())
+	# 1 obstáculo + 1 alvo + 13 tiles legados + 1 contorno = 16 filhos.
+	if world.get_child_count() != 16:
+		return _fail("legado: %d filhos (esperado 16)" % world.get_child_count())
 	if (built["floors"] as Array).size() != 13:
 		return _fail("legado: %d floors (esperado 13)" % (built["floors"] as Array).size())
+	if built["boundary"] == null or not is_instance_valid(built["boundary"]):
+		return _fail("legado: contorno do mundo ausente")
 	var target: Target = built["target"]
 	if target == null or target.rotation_degrees != 0.0:
 		return _fail("legado: alvo ausente ou rotacionado")
 	return 0
+
+
+## Contorno do mundo: 4 paredes de metal invisíveis com a face interna
+## alinhada a `world_bounds` (fallback: `play_bounds`), física de
+## ricochete pleno e ciclo de vida no grupo "level_spawned".
+func _case_boundary() -> int:
+	var def := LevelDefinition.new()
+	def.world_bounds = Rect2(100, 50, 1280, 720)
+	def.play_bounds = Rect2(0, 0, 1280, 720)
+	def.target = TargetDefinition.new()
+	def.target.position = Vector2(1000, 200)
+	var builder := LevelBuilder.new()
+	root.add_child(builder)
+	var world := Node2D.new()
+	root.add_child(world)
+	var built := await builder.build(world, def)
+	var root_node: Node2D = built["boundary"]
+	if root_node == null or not is_instance_valid(root_node):
+		return _fail("contorno ausente no retorno do build")
+	if root_node.name != "WorldBoundary":
+		return _fail("contorno com nome '%s' (esperado WorldBoundary)" % root_node.name)
+	if not root_node.is_in_group("level_spawned") or not root_node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
+		return _fail("contorno fora dos grupos level_spawned/world_boundary")
+	if root_node.get_child_count() != 4:
+		return _fail("contorno com %d paredes (esperado 4)" % root_node.get_child_count())
+	var bounds := LevelBuilder.boundary_rect(def)
+	if not bounds.is_equal_approx(def.world_bounds):
+		return _fail("boundary_rect ignorou world_bounds: %s" % str(bounds))
+	for body in root_node.get_children():
+		if not (body is StaticBody2D):
+			return _fail("parede '%s' não é StaticBody2D" % body.name)
+		var solid := body as StaticBody2D
+		if solid.physics_material_override == null:
+			return _fail("parede sem physics_material_override")
+		if solid.physics_material_override.bounce != 1.0 or solid.physics_material_override.friction != 0.0:
+			return _fail("parede sem física de metal (bounce=%s friction=%s)" % [
+				str(solid.physics_material_override.bounce),
+				str(solid.physics_material_override.friction)])
+		var rect := _wall_rect(solid)
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+			return _fail("parede sem shape retangular válido")
+		# Face interna alinhada à borda da arena (tolerância de 1px).
+		if not _face_on_bounds(rect, bounds):
+			return _fail("parede %s fora do contorno %s" % [str(rect), str(bounds)])
+	# Fallback: bounds degenerados usam play_bounds (mesmo critério da câmera).
+	var legacy := LevelDefinition.new()
+	legacy.world_bounds = Rect2.ZERO
+	legacy.play_bounds = Rect2(0, 0, 1280, 720)
+	if not LevelBuilder.boundary_rect(legacy).is_equal_approx(legacy.play_bounds):
+		return _fail("boundary_rect sem fallback para play_bounds")
+	return 0
+
+
+## AABB mundial da parede (shape retangular único).
+func _wall_rect(body: StaticBody2D) -> Rect2:
+	for child in body.get_children():
+		if child is CollisionShape2D:
+			var shape := (child as CollisionShape2D).shape
+			if shape is RectangleShape2D:
+				var size: Vector2 = (shape as RectangleShape2D).size
+				return Rect2(body.global_position - size * 0.5, size)
+	return Rect2()
+
+
+## Uma das faces do AABB coincide com uma borda da arena (a parede fica
+## POR FORA, só encostando — espessura para o lado de fora).
+func _face_on_bounds(rect: Rect2, bounds: Rect2) -> bool:
+	return is_equal_approx(rect.end.x, bounds.position.x) \
+		or is_equal_approx(rect.position.x, bounds.end.x) \
+		or is_equal_approx(rect.end.y, bounds.position.y) \
+		or is_equal_approx(rect.position.y, bounds.end.y)
 
 
 func _fail(message: String) -> int:

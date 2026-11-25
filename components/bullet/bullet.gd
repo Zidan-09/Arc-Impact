@@ -616,9 +616,11 @@ func route_external_hit(element: Node, pos: Vector2) -> void:
 ## Material do elemento atingido para a onomatopeia (chave de
 ## ImpactTextManager.TEXTS_BY_MATERIAL). O roteador já enxerga o nó:
 ## obstáculos são reconhecidos pela classe (Glass/Stone/Metal, todos
-## subclasses de Obstacle), chão e paredes do cenário são StaticBody2D
-## sem hit() => `floor`. Nó com hit() fora dessas classes (sondas de
-## teste) cai em `floor` — fallback seguro, nunca bloqueia o texto.
+## subclasses de Obstacle), contorno do mundo ("world_boundary", física
+## de metal — ver LevelBuilder) => `metal`, chão e paredes do cenário
+## são StaticBody2D sem hit() => `floor`. Nó com hit() fora dessas
+## classes (sondas de teste) cai em `floor` — fallback seguro, nunca
+## bloqueia o texto.
 ## Material novo no jogo = 1 ramo aqui + 1 entrada em TEXTS_BY_MATERIAL.
 func _impact_material(node: Node) -> StringName:
 	if node is GlassObstacle:
@@ -626,6 +628,8 @@ func _impact_material(node: Node) -> StringName:
 	if node is StoneObstacle:
 		return ObstacleDefinition.KIND_STONE
 	if node is MetalObstacle:
+		return ObstacleDefinition.KIND_METAL
+	if node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
 		return ObstacleDefinition.KIND_METAL
 	return ImpactTextManager.KIND_FLOOR
 
