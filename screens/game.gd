@@ -11,6 +11,21 @@ const LEVELS_SCENE := "res://screens/levels.tscn"
 ## nova fase, e um texto solto flutuaria sobre a nova fase.
 const TRANSIENT_GROUPS: Array[String] = ["bullets", "bullet_trails", "shards", "impact_texts"]
 
+## Duração dos fades do véu (só a animação de revelação/cobertura;
+## o término da transição depende da conclusão real do carregamento).
+const VEIL_COVER_TIME := 0.25
+const VEIL_REVEAL_TIME := 0.5
+
+signal level_initialized(ok: bool)
+
+## Estado explícito da inicialização da partida. Controla o véu de
+## entrada: a Game nasce coberta (véu opaco no topo da cena, ver
+## game.tscn `EntryVeil`) e o véu só abre DEPOIS que geração +
+## montagem + prewarm terminaram. Sem delays artificiais — a espera é
+## a conclusão real das etapas.
+enum LoadState { IDLE, COVERING, GENERATING, BUILDING, PREWARMING, REVEALING, READY, FAILED }
+var load_state: LoadState = LoadState.IDLE
+
 ## Fase a iniciar no próximo `_ready` (0 = usar o progresso salvo).
 ## Definida pela tela Levels antes de trocar de cena; consumida (zerada)
 ## no `_ready`. Estático de propósito: o script fica em cache no
@@ -32,6 +47,8 @@ static var return_scene := "res://screens/home.tscn"
 @onready var power_slider = $UILayer/Hud/Controls/PowerSlider
 @onready var fire_button: TextureButton = $UILayer/Hud/Controls/FireButton
 @onready var victory_popup = $UILayer/LevelCompletePopup
+@onready var entry_veil_layer: CanvasLayer = $EntryVeil
+@onready var entry_veil: ColorRect = $EntryVeil/Veil
 
 var builder: LevelBuilder
 var current_def: LevelDefinition = null
@@ -49,6 +66,7 @@ var _end_timer := 0.0
 var _is_paused := false
 var _dragging_angle := false
 var _panning := false
+var _veil_tween: Tween = null
 # Toques ativos (index -> posição) para pan/pinça com 2 dedos.
 var _touch_points: Dictionary = {}
 var _has_touch_centroid := false
@@ -57,6 +75,12 @@ var _last_pinch_distance := 0.0
 
 
 func _ready() -> void:
+	# Véu de entrada: a cena nasce COBERTA (EntryVeil opaco no tscn).
+	# Reforça por código antes de qualquer trabalho pesado: o primeiro
+	# frame renderizado nunca expõe canhão temporário, controles ou
+	# fase parcial — tudo acontece atrás do véu.
+	load_state = LoadState.COVERING
+	_veil_show_instant()
 	fire_button.focus_mode = Control.FOCUS_NONE
 	fire_button.pressed.connect(shoot)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
@@ -103,6 +127,12 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	won = false
 	_awaiting_end = false
 	_end_timer = 0.0
+	# Gestos da fase anterior não atravessam a transição.
+	_touch_points.clear()
+	_has_touch_centroid = false
+	_last_pinch_distance = 0.0
+	_dragging_angle = false
+	_panning = false
 	ammo_total = 0
 	ammo_left = 0
 	current_def = null
@@ -113,6 +143,16 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	# Cada fase começa com o botão liberado: um cooldown da fase anterior
 	# (retry/next logo após o último tiro) não pode travar o início.
 	fire_button.reset_cooldown()
+	# Cobertura da transição (só em reloads: na primeira entrada a cena
+	# já nasce coberta pelo véu opaco do tscn + _ready). Fecha rápido
+	# ANTES de destruir a fase antiga, para nenhum frame parcial vazar.
+	if load_state == LoadState.READY or load_state == LoadState.FAILED:
+		load_state = LoadState.COVERING
+		await _veil_fade_to(1.0, VEIL_COVER_TIME)
+		if not is_inside_tree():
+			return
+	else:
+		_veil_show_instant()
 	_clear_transient_elements()
 	# SFX da fase anterior: nenhum impacto sonoro atravessa a troca de
 	# fase (nenhum recurso de áudio permanece ativo indevidamente). Os
@@ -121,14 +161,34 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	var sound_manager := ImpactSoundManager.current
 	if sound_manager != null:
 		sound_manager.stop_all()
+	# Deixa o véu pintar um frame antes do trabalho pesado: a geração
+	# síncrona pode bloquear algumas centenas de ms e o primeiro frame
+	# precisa já estar coberto.
+	load_state = LoadState.GENERATING
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	var result := FastLevelGenerator.generate(seed_value, level_number)
-	var def: LevelDefinition = result["def"]
-	if bool(result["fallback_used"]):
-		push_warning("Game: fallback usado (%s)." % str(result["log"]))
+	var def: LevelDefinition = result.get("def")
+	if def == null:
+		push_error("Game: geração da fase %d falhou (sem def)." % new_level_number)
+		await _fail_load()
+		return
+	if bool(result.get("fallback_used", false)):
+		push_warning("Game: fallback usado (%s)." % str(result.get("log")))
+	load_state = LoadState.BUILDING
 	var built := await builder.build(level_node, def)
+	if not is_inside_tree():
+		return
+	if built.is_empty() or not built.has("cannon_position"):
+		push_error("Game: montagem da fase %d falhou." % new_level_number)
+		await _fail_load()
+		return
 	current_def = def
 	# Pose do canhão pela composição (Etapa 7): altura variável sobre o
 	# apoio do Floor; a bala reescala junto via apply_cannon_scale.
+	# Aplicada AQUI, ainda atrás do véu — quando ele abrir, o canhão
+	# já nasce na pose definitiva, sem teleporte visível.
 	cannon.position = built["cannon_position"]
 	cannon.scale = built["cannon_scale"]
 	ammo_total = def.ammo
@@ -145,12 +205,85 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	# bala, com a luz em energy 0 (contribuição aditiva nula, invisível),
 	# deixa o frame renderizar (compilação em cache) e o remove. Física,
 	# efeitos e aparência dos disparos ficam intactos.
+	load_state = LoadState.PREWARMING
 	var muzzle_origin: Vector2 = cannon.get_muzzle_state()["origin"]
 	await BulletTrail.prewarm(level_node, muzzle_origin)
-	game_over = false
-	_loading = false
+	if not is_inside_tree():
+		return
 	hud.set_level(level_number)
 	hud.set_ammo(ammo_total, ammo_left)
+	# Revelação: SÓ começa depois que tudo acima concluiu. O fade é só
+	# a animação de saída — nenhum timer artificial segura a partida;
+	# se o carregamento demorar, o véu opaco espera até aqui.
+	load_state = LoadState.REVEALING
+	await _veil_fade_to(0.0, VEIL_REVEAL_TIME)
+	if not is_inside_tree():
+		return
+	load_state = LoadState.READY
+	game_over = false
+	_loading = false
+	level_initialized.emit(true)
+
+
+## true quando a partida está pronta e revelada (input liberado).
+## Usado pelo slider de força, que mora na UI e recebe gui_input mesmo
+## atrás do véu — sem esse gate, o arraste começaria sobre o canhão
+## temporário.
+func is_play_ready() -> bool:
+	return load_state == LoadState.READY and not _loading and not game_over
+
+
+## Falha de inicialização: nunca prende o jogador no véu preto.
+## Revela a cena, libera o estado e oferece o retry via popup de
+## derrota (mesmo caminho de "sem munição").
+func _fail_load() -> void:
+	load_state = LoadState.FAILED
+	_loading = false
+	game_over = true
+	hud.set_level(level_number)
+	hud.set_ammo(0, 0)
+	await _veil_fade_to(0.0, VEIL_REVEAL_TIME)
+	if not is_inside_tree():
+		return
+	victory_popup.show_defeat_popup(0, 0)
+	level_initialized.emit(false)
+
+
+## Cobre instantaneamente (sem animação): usado na entrada da cena,
+## onde o véu do tscn já nasce opaco e o código só reforça antes de
+## qualquer trabalho pesado.
+func _veil_show_instant() -> void:
+	if _veil_tween != null and _veil_tween.is_valid():
+		_veil_tween.kill()
+	_veil_tween = null
+	if is_instance_valid(entry_veil_layer):
+		entry_veil_layer.visible = true
+	if is_instance_valid(entry_veil):
+		entry_veil.visible = true
+		entry_veil.modulate.a = 1.0
+
+
+## Anima o véu até `target_alpha` e só retorna ao fim da animação.
+## É a animação de transição — o GATE é a conclusão real do load
+## (o reveal só é chamado com a fase pronta). Sem create_timer:
+## o tempo aqui é o do tween de fade, não uma espera artificial.
+func _veil_fade_to(target_alpha: float, duration: float) -> void:
+	if not is_instance_valid(entry_veil) or not is_instance_valid(entry_veil_layer):
+		return
+	if _veil_tween != null and _veil_tween.is_valid():
+		_veil_tween.kill()
+	entry_veil_layer.visible = true
+	entry_veil.visible = true
+	_veil_tween = create_tween()
+	_veil_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_veil_tween.tween_property(entry_veil, "modulate:a", target_alpha, duration)
+	await _veil_tween.finished
+	_veil_tween = null
+	if target_alpha <= 0.0:
+		entry_veil.visible = false
+		entry_veil_layer.visible = false
+	else:
+		entry_veil.modulate.a = 1.0
 
 
 ## Remove da árvore e libera TODOS os elementos transitórios da fase
@@ -178,6 +311,9 @@ func shoot() -> void:
 	if fire_button.is_on_cooldown():
 		return
 	if game_over or _loading or _is_paused:
+		return
+	# Véu de entrada: sem disparos antes da fase pronta e revelada.
+	if load_state != LoadState.READY:
 		return
 	if ammo_left <= 0:
 		return
@@ -262,6 +398,9 @@ func _on_popup_next() -> void:
 func _on_pause_pressed() -> void:
 	if _loading or _is_paused:
 		return
+	# Véu de entrada: sem pausa antes da fase pronta e revelada.
+	if load_state != LoadState.READY:
+		return
 	if game_over or won:
 		return
 	if victory_popup.visible:
@@ -282,6 +421,8 @@ func resume_game() -> void:
 func _input(event: InputEvent) -> void:
 	if _is_paused:
 		return
+	# _input só limpa estado de gestos (nunca inicia ação): roda sempre,
+	# inclusive atrás do véu, para nenhum release se perder na transição.
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			_dragging_angle = false
@@ -299,6 +440,11 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_paused:
+		return
+	# Véu de entrada: mira/pan/zoom só depois da fase pronta E revelada.
+	# Sem isso, o jogador arrastaria a mira sobre o canhão temporário e
+	# o ângulo vazaria para a fase real — o "teleporte" voltaria.
+	if load_state != LoadState.READY:
 		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:

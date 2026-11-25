@@ -70,6 +70,8 @@ func update_visual() -> void:
 
 
 func _on_slider_gui_input(event: InputEvent) -> void:
+	if not _input_allowed():
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			set_dragging(event.pressed)
@@ -79,10 +81,26 @@ func _on_slider_gui_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## O slider mora na UI da Game: durante o véu de entrada (fase ainda
+## carregando) nenhum arraste de força pode começar — o valor que o
+## jogador veria seria aplicado ao canhão temporário antes da pose
+## definitiva.
+func _input_allowed() -> bool:
+	var game := get_tree().current_scene
+	if game != null and game.has_method("is_play_ready"):
+		return bool(game.call("is_play_ready"))
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	# Aqui NÃO se inicia drag: press fora do Track/Handle nem chega aqui
 	# como gui_input, então é ignorado. Só continua um drag já ativo
 	# (motion) e encerra em qualquer soltura (mesmo fora do visual).
+	# Atrás do véu de entrada nenhum drag pode estar ativo.
+	if not _input_allowed():
+		if dragging:
+			set_dragging(false)
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and dragging:
 			set_dragging(false)
