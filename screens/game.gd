@@ -66,6 +66,10 @@ var _end_timer := 0.0
 var _is_paused := false
 var _dragging_angle := false
 var _panning := false
+# Pivô do gesto atual (posição onde o toque/clique começou). Usado só no
+# modo ARC (semicírculo): o giro do dedo ao redor deste ponto vira o delta
+# do canhão via SettingsManager.aim_delta_arc().
+var _aim_pivot := Vector2.ZERO
 var _veil_tween: Tween = null
 # Toques ativos (index -> posição) para pan/pinça com 2 dedos.
 var _touch_points: Dictionary = {}
@@ -451,6 +455,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragging_angle = event.pressed and _press_in_world(event.position)
 			if event.pressed and _dragging_angle:
 				_panning = false
+				_aim_pivot = event.position
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			game_camera.zoom_step_in()
 			get_viewport().set_input_as_handled()
@@ -470,16 +475,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and (_panning or _dragging_angle):
 		if _panning:
 			game_camera.pan_by(-event.relative)
+		elif SettingsManager.get_control_type() == SettingsManager.CONTROL_ARC:
+			# Semicírculo: o giro do cursor ao redor do ponto onde o
+			# clique começou vira o delta do canhão.
+			var from_pos: Vector2 = event.position - event.relative
+			cannon.rotate_cannon(SettingsManager.aim_delta_arc(from_pos, event.position, _aim_pivot))
 		else:
-			# Inversão do eixo Y (configurações): só a interpretação da
-			# entrada passa pelo hub; a física nunca é tocada.
-			cannon.rotate_cannon(SettingsManager.angle_input(event.relative.y))
+			# Vertical / horizontal (inclui inversão do eixo Y): só a
+			# interpretação da entrada passa pelo hub; a física nunca
+			# é tocada.
+			cannon.rotate_cannon(SettingsManager.angle_input(event.relative))
 	elif event is InputEventScreenTouch:
 		if event.index == 0:
 			_dragging_angle = event.pressed and _press_in_world(event.position)
 			if event.pressed:
 				_touch_points[event.index] = event.position
 				if _dragging_angle:
+					_aim_pivot = event.position
 					_cancel_touch_camera()
 		else:
 			if event.pressed:
@@ -493,7 +505,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_touch_points[event.index] = event.position
 			_update_touch_camera()
 		elif event.index == 0 and _dragging_angle:
-			cannon.rotate_cannon(SettingsManager.angle_input(event.relative.y))
+			if SettingsManager.get_control_type() == SettingsManager.CONTROL_ARC:
+				var drag_from: Vector2 = event.position - event.relative
+				cannon.rotate_cannon(SettingsManager.aim_delta_arc(drag_from, event.position, _aim_pivot))
+			else:
+				cannon.rotate_cannon(SettingsManager.angle_input(event.relative))
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
 			game_camera.zoom_step_in()

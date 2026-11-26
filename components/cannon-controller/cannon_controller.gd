@@ -30,6 +30,10 @@ var _loading := false
 var _awaiting_end := false
 var _end_timer := 0.0
 var _dragging_angle := false
+# Pivô do gesto atual (posição onde o toque/clique começou). Usado só no
+# modo ARC (semicírculo): o giro do dedo ao redor deste ponto vira o delta
+# do canhão via SettingsManager.aim_delta_arc().
+var _aim_pivot := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -133,11 +137,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging_angle = event.pressed
+			if event.pressed and _dragging_angle:
+				_aim_pivot = event.position
 	elif event is InputEventMouseMotion and _dragging_angle:
-		cannon.rotate_cannon(SettingsManager.angle_input(event.relative.y))
+		if SettingsManager.get_control_type() == SettingsManager.CONTROL_ARC:
+			var from_pos: Vector2 = event.position - event.relative
+			cannon.rotate_cannon(SettingsManager.aim_delta_arc(from_pos, event.position, _aim_pivot))
+		else:
+			cannon.rotate_cannon(SettingsManager.angle_input(event.relative))
 	elif event is InputEventScreenTouch:
 		if event.index == 0:
 			_dragging_angle = event.pressed
+			if event.pressed and _dragging_angle:
+				_aim_pivot = event.position
 	elif event is InputEventScreenDrag:
 		if event.index == 0 and _dragging_angle:
-			cannon.rotate_cannon(SettingsManager.angle_input(event.relative.y))
+			if SettingsManager.get_control_type() == SettingsManager.CONTROL_ARC:
+				var drag_from: Vector2 = event.position - event.relative
+				cannon.rotate_cannon(SettingsManager.aim_delta_arc(drag_from, event.position, _aim_pivot))
+			else:
+				cannon.rotate_cannon(SettingsManager.angle_input(event.relative))

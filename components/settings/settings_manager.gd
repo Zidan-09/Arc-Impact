@@ -36,6 +36,14 @@ const MIN_VOLUME := 0
 const MAX_VOLUME := 100
 const MAX_CONTROL_TYPE := 2
 
+## Modos de mira do canhão (índices gravados no settings.json):
+## VERTICAL = arrastar para cima/baixo, HORIZONTAL = arrastar para os lados,
+## ARC = desenhar um semicírculo (o giro do dedo ao redor do ponto onde o
+## toque começou gira o canhão).
+const CONTROL_VERTICAL := 0
+const CONTROL_HORIZONTAL := 1
+const CONTROL_ARC := 2
+
 ## Nível do mute em dB: 0% desliga na prática sem usar -INF (que o
 ## AudioServer trata como silêncio total, mas polui comparações).
 const MUTE_DB := -80.0
@@ -122,7 +130,7 @@ static func set_invert_y(enabled: bool, path: String = SETTINGS_PATH) -> bool:
 
 ## Define o tipo de controle (0 = vertical, 1 = horizontal, 2 = arco).
 ## Apenas persiste a escolha; a interpretação da entrada fica em
-## `angle_input`/consumidores.
+## `angle_input` / `aim_delta_arc` conforme o modo.
 static func set_control_type(value: int, path: String = SETTINGS_PATH) -> bool:
 	_ensure_loaded(path)
 	var clean := clampi(value, 0, MAX_CONTROL_TYPE)
@@ -134,15 +142,48 @@ static func set_control_type(value: int, path: String = SETTINGS_PATH) -> bool:
 	return true
 
 
-## Traduz a entrada vertical da mira para o delta do canhão. ÚNICO ponto
-## que conhece a inversão: com ela desligada devolve `-relative.y`
-## (comportamento atual); ligada, `+relative.y`. A física dos disparos
-## nunca passa por aqui — só a interpretação da entrada.
-static func angle_input(relative_y: float, path: String = SETTINGS_PATH) -> float:
+## Traduz a entrada da mira para o delta do canhão. ÚNICO ponto que
+## conhece a inversão e o modo de controle:
+## - VERTICAL: usa o deslocamento em Y (arrastar para cima/baixo). Com a
+##   inversão desligada devolve `-relative.y` (comportamento atual);
+##   ligada, `+relative.y`. Arrastar para cima SOBE o canhão.
+## - HORIZONTAL: usa o deslocamento em X (arrastar para os lados).
+##   Manipulação direta: arrastar para a direita ABAIXA o canhão
+##   (segue o dedo, como no vertical) — devolve `-relative.x`.
+##   A inversão do eixo Y não afeta este modo.
+## - ARC (semicírculo): resolvido por `aim_delta_arc()` a partir da
+##   posição do toque — aqui retorna 0.0 para não aplicar delta duplo.
+## A física dos disparos nunca passa por aqui — só a interpretação
+## da entrada.
+static func angle_input(relative: Vector2, path: String = SETTINGS_PATH) -> float:
 	_ensure_loaded(path)
+	if _control_type == CONTROL_ARC:
+		# Semicírculo: o delta vem de `aim_delta_arc()` (posição do
+		# toque); aqui retorna 0.0 para nunca aplicar delta duplo.
+		return 0.0
+	if _control_type == CONTROL_HORIZONTAL:
+		return -relative.x
+	var vertical := -relative.y
 	if _invert_y:
-		return relative_y
-	return -relative_y
+		vertical = -vertical
+	return vertical
+
+
+## Delta do modo ARC (semicírculo): o jogador desenha um arco com o dedo
+## ao redor do ponto onde o toque começou; o giro do vetor
+## (toque_atual - toque_inicial), em graus, vira o delta do canhão.
+## Anti-horário (desenho da esquerda para baixo, como na referência)
+## AUMENTA o ângulo (sobe o canhão); horário DIMINUI. Trava a
+## descontinuidade de -180°/+180° e ignora toques parados no centro.
+static func aim_delta_arc(from_pos: Vector2, to_pos: Vector2, pivot: Vector2) -> float:
+	var a0 := (from_pos - pivot).angle()
+	var a1 := (to_pos - pivot).angle()
+	if (from_pos - pivot).length() < 8.0 or (to_pos - pivot).length() < 8.0:
+		return 0.0
+	var delta := rad_to_deg(wrapf(a1 - a0, -PI, PI))
+	if absf(delta) > 90.0:
+		return 0.0
+	return -delta
 
 
 ## Propaga os volumes atuais para todos os gerenciadores de áudio ativos.

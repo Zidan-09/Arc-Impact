@@ -79,8 +79,8 @@ func update_trajectory_preview(power: float = -1.0) -> void:
 	
 	trajectory_line.update_trajectory(origin, initial_velocity, gravity)
 	
-func rotate_cannon(delta_y: float) -> void:
-	current_angle += delta_y * rotation_sensitivity
+func rotate_cannon(delta: float) -> void:
+	current_angle += delta * rotation_sensitivity
 
 	current_angle = clampf(
 		current_angle,
