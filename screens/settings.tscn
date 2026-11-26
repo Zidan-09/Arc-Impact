@@ -7,12 +7,12 @@
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="5_home_inactive"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/active_home.png" id="6_home_active"]
 [ext_resource type="FontFile" path="res://assets/font/press-start-2p/press_start_2p_regular.ttf" id="7_font"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/vertical_normal.png" id="8_ctrl_vert_n"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/vertical_active.png" id="9_ctrl_vert_a"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/horizontal_normal.png" id="10_ctrl_horz_n"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/horizontal_active.png" id="11_ctrl_horz_a"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/arc_normal.png" id="12_ctrl_arc_n"]
-[ext_resource type="Texture2D" path="res://assets/sprite/settings/control-type/arc_active.png" id="13_ctrl_arc_a"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/vertical_control.png" id="8_ctrl_vert_n"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/active_vertical_control.png" id="9_ctrl_vert_a"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/horizontal_control.png" id="10_ctrl_horz_n"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/active_horizontal_control.png" id="11_ctrl_horz_a"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/angular_control.png" id="12_ctrl_arc_n"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/active_angular_control.png" id="13_ctrl_arc_a"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.07, 0.03, 0.13, 0.97)
