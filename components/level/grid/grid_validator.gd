@@ -541,12 +541,20 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 	# tiro com força máxima (ápice v²/2g + folga), então nenhum arco válido
 	# encosta lá em cima — só laterais/base rebatem de verdade. Mesma conta
 	# da física (`build_boundary`, espelhando os padrões de LevelDefinition:
-	# base_shot_speed/power_max), então solver e jogo concordam.
+	# base_shot_speed/power_max), então solver e jogo concordam. A arena
+	# aqui é expandida como na física (`LevelBuilder.barrier_rect` sobre
+	# `phase_bounds`): as laterais ficam BARRIER_FLOOR_GAP_CELLS células
+	# além do Floor, e o solver espelha na mesma linha — física e previsão
+	# continuam concordando.
 	# Nota: o ponto de partida (boca do cano) pode nascer ACIMA da arena
 	# (canhão alto + ângulo máximo), mas sempre DENTRO do céu — com o teto
 	# baixo antigo ele nascia fora e o espelho da primeira iteração era
 	# espúrio; o céu corrige isso de quebra.
-	var phase := LevelBuilder.sky_rect_for(arena, BULLET_SPEED, 1.0)
+	var expanded := Rect2(
+		arena.position - Vector2(float(LevelBuilder.BARRIER_FLOOR_GAP_CELLS) * GridState.CELL_SIZE, 0.0),
+		arena.size + Vector2(float(LevelBuilder.BARRIER_FLOOR_GAP_CELLS) * GridState.CELL_SIZE * 2.0, 0.0)
+	)
+	var phase := LevelBuilder.sky_rect_for(expanded, BULLET_SPEED, 1.0)
 	var dt := 1.0 / 60.0
 	# Malha densa só em cima de ~45°: é ali que existe (ou não) o "arco
 	# alto livre" — banda estreita de força que a malha grossa atravessa e

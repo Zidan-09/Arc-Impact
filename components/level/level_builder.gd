@@ -14,29 +14,41 @@ class_name LevelBuilder extends Node
 const TARGET_SCENE := preload("res://components/target/target.tscn")
 const FLOOR_SCENE := preload("res://components/floor/floor.tscn")
 const STRUCTURE_SCENE := preload("res://components/structure/Structure.tscn")
+const BARRIER_SCENE := preload("res://components/barrier/barrier.tscn")
 
 const GROUND_Y := 670.0
 const GROUND_FROM_X := 50.0
 const GROUND_TO_X := 1250.0
 const GROUND_SCALE := Vector2(0.2, 0.2)
 
-## Contorno do mundo: barreira física invisível que prende o disparo na
-## fase. Quatro paredes (esquerda/direita/topo/base) com a física do metal
-## (PhysicsMaterial bounce 1.0 / friction 0.0 — ricochete pleno, sem perda
-## de energia) posicionadas POR FORA de `world_bounds`, com a face interna
-## das laterais/base alinhada às bordas. O TOPO é a exceção: fica elevado
-## até o limite que o tiro alcança com força máxima (ápice balístico
-## `v²/2g` + `CEILING_MARGIN`), então arcos altos voam livres sem
-## ricochetear no teto — só tiros além do envelope (impossíveis de
-## alcançar jogando) o tocariam. É o que permite fases com ricochetes
-## longos e arcos altos: em vez de escapar para o vazio, a bala rebate
-## nas laterais/base e volta ao jogo.
+## Contorno do mundo: barreira física que prende o disparo na fase.
+## Duas laterais (`Barrier`, componente próprio com sprite neon visível
+## e física bounce 1.0 / friction 0.0 — ricochete pleno, sem perda de
+## energia) + topo e base (StaticBody2D invisíveis com a mesma física),
+## posicionadas POR FORA da arena, com a face interna das laterais/base
+## alinhada às bordas da `barrier_rect` (arena expandida em
+## `BARRIER_FLOOR_GAP_CELLS` células para cada lado — pelo menos 5
+## posições livres entre o último `Floor` e o início da `Barrier`).
+## O TOPO é a exceção: fica elevado até o limite que o tiro alcança com
+## força máxima (ápice balístico `v²/2g` + `CEILING_MARGIN`), então arcos
+## altos voam livres sem ricochetear no teto — só tiros além do envelope
+## (impossíveis de alcançar jogando) o tocariam. É o que permite fases
+## com ricochetes longos e arcos altos: em vez de escapar para o vazio,
+## a bala rebate nas laterais/base e volta ao jogo.
 ## Grupo próprio ("world_boundary") para o feedback de impacto da bala
 ## (`Bullet._impact_material` => metal) + "level_spawned" para o ciclo de
-## vida (limpeza na troca de fase). Sem sprite: invisível de propósito —
-## o rebote acontece fora da arena enquadrada pela câmera.
+## vida (limpeza na troca de fase). As laterais são VISÍVEIS (sprite neon
+## da `Barrier`); topo/base seguem invisíveis — o rebote da base acontece
+## na borda da arena, fora do foco da câmera.
 const BOUNDARY_GROUP := "world_boundary"
 const BOUNDARY_THICKNESS := 100.0
+## Distância mínima entre o limite do `Floor` e o início da `Barrier`,
+## em CÉLULAS da grade (`GridState.CELL_SIZE`): pelo menos 5 posições
+## livres de cada lado (5 * 64px = 320px na resolução atual). Em células
+## (não em pixels) para valer a mesma distância física em qualquer
+## resolução da grade e em qualquer dimensão de fase — sem coordenadas
+## fixas. Conta em células discretas da matriz, exatamente como pedido.
+const BARRIER_FLOOR_GAP_CELLS := 5
 ## Folga extra acima do ápice teórico do tiro máximo: cobre o raio da
 ## bala, o arredondamento da malha do solver e a diferença entre a boca
 ## real (escalada) e a do solver. Com ela, todo ápice válido passa pelo
@@ -137,20 +149,41 @@ func build_ground(world: Node2D) -> Array:
 	return floors
 
 
-## Contorno do mundo (ver consts acima): um Node2D invisível com 4
-## StaticBody2D filhos (esquerda/direita/topo/base) de `BOUNDARY_THICKNESS`
-## px. Laterais e base têm a face interna alinhada às bordas da arena
-## (`boundary_rect`: `world_bounds` com fallback para `play_bounds`, mesmo
-## critério da câmera em `game.gd`); o TOPO é elevado até `sky_rect` (ver
-## `max_apex_lift`) para nenhum arco válido encostar lá em cima. Física de
-## metal (bounce 1.0 / friction 0.0): o rebote vem do motor + CCD da bala,
-## sem código de gameplay — a peça não tem hit(), então `Bullet` trata o
-## impacto como metal (onomatopeia + SFX de metal, sem destruir nada).
+## Contorno do mundo (ver consts acima): um Node2D com 4 filhos —
+## laterais ESQUERDA/DIREITA como `Barrier` (sprite neon visível, física
+## bounce 1.0 / friction 0.0) e TOPO/BASE como StaticBody2D invisíveis de
+## `BOUNDARY_THICKNESS` px. Laterais e base têm a face interna alinhada
+## às bordas da `barrier_rect` (arena expandida — ver `barrier_rect`):
+## as `Barrier` começam pelo menos `BARRIER_FLOOR_GAP_CELLS` células após
+## o último `Floor` (`world_bounds` == área exata da grade, então a borda
+## da arena é o limite do `Floor`). O TOPO é elevado até `sky_rect` (ver
+## `max_apex_lift`) para nenhum arco válido encostar lá em cima. O rebote
+## vem do motor + CCD da bala, sem código de gameplay — `Barrier.hit()`
+## é no-op intencional, então `Bullet` trata o impacto como metal
+## (onomatopeia + SFX de metal, sem destruir nada).
 static func boundary_rect(def: LevelDefinition) -> Rect2:
 	var bounds := def.world_bounds
 	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		bounds = def.play_bounds
 	return bounds
+
+
+## Arena expandida só na HORIZONTAL para as laterais `Barrier`: mesmos
+## `position.y`/`end.y` da arena, bordas laterais afastadas em
+## `BARRIER_FLOOR_GAP_CELLS` células (`GridState.CELL_SIZE`) para cada
+## lado. A conta é em células discretas da matriz — nunca em pixels
+## arbitrários — e deriva das dimensões reais da def (sem coordenadas
+## fixas), então vale para qualquer tamanho de fase e qualquer
+## resolução. Como `world_bounds` == área exata da grade, a borda da
+## arena é o limite do `Floor`: afastar a borda em N células garante N
+## posições livres entre o último `Floor` e a face interna da `Barrier`.
+static func barrier_rect(def: LevelDefinition) -> Rect2:
+	var bounds := boundary_rect(def)
+	var gap := float(BARRIER_FLOOR_GAP_CELLS) * GridState.CELL_SIZE
+	return Rect2(
+		bounds.position - Vector2(gap, 0.0),
+		bounds.size + Vector2(gap * 2.0, 0.0)
+	)
 
 
 ## Quanto o teto precisa subir acima do topo da arena para que nenhum
@@ -170,16 +203,18 @@ static func max_apex_lift(speed: float, power_max: float) -> float:
 ## Arena estendida só para cima: mesmos `position.x`/`end` da arena, topo
 ## em `arena.top - max_apex_lift(...)`. É o retângulo que o solver espelha
 ## (`GridLevelValidator._phase_wall_entry`) e onde a parede do topo é
-## construída — laterais/base continuam nas bordas da arena.
+## construída. Laterais e base ficam nas bordas da `barrier_rect` (não
+## mais na arena): recebem o `gap` horizontal das `Barrier`.
 static func sky_rect_for(bounds: Rect2, speed: float, power_max: float) -> Rect2:
 	var lift := max_apex_lift(speed, power_max)
 	return Rect2(bounds.position - Vector2(0.0, lift), bounds.size + Vector2(0.0, lift))
 
 
-## `sky_rect_for` sobre `boundary_rect(def)` (conveniência para o jogo;
-## o solver usa `sky_rect_for` direto sobre `GridState.phase_bounds()`).
+## `sky_rect_for` sobre `barrier_rect(def)` (conveniência para o jogo;
+## o solver usa `sky_rect_for` direto sobre a arena expandida — ver
+## `GridLevelValidator.sample_arcs`).
 static func sky_rect(def: LevelDefinition) -> Rect2:
-	var bounds := boundary_rect(def)
+	var bounds := barrier_rect(def)
 	return sky_rect_for(bounds, def.base_shot_speed, def.power_max)
 
 
@@ -191,25 +226,37 @@ func build_boundary(world: Node2D, def: LevelDefinition) -> Node2D:
 	var mat := PhysicsMaterial.new()
 	mat.friction = 0.0
 	mat.bounce = 1.0
-	var bounds := boundary_rect(def)
-	# Céu: só o topo sobe (laterais/base ficam nas bordas da arena).
-	var sky := sky_rect_for(bounds, def.base_shot_speed, def.power_max)
+	# Laterais afastadas da arena (barrier_rect): a face interna de cada
+	# `Barrier` fica BARRIER_FLOOR_GAP_CELLS células após o último Floor.
+	var arena := barrier_rect(def)
+	# Céu: só o topo sobe (laterais/base ficam nas bordas expandidas).
+	var sky := sky_rect_for(arena, def.base_shot_speed, def.power_max)
 	var half := BOUNDARY_THICKNESS * 0.5
-	var side_center_y := (sky.position.y + bounds.end.y) * 0.5
-	var side_height := (bounds.end.y - sky.position.y) + BOUNDARY_THICKNESS * 2.0
+	var side_center_y := (sky.position.y + arena.end.y) * 0.5
+	var side_height := (arena.end.y - sky.position.y) + BOUNDARY_THICKNESS * 2.0
+	var side_size := Vector2(BOUNDARY_THICKNESS, side_height)
+	# Laterais: as duas `Barrier` do componente próprio (sprite neon
+	# visível, física bounce 1.0 / friction 0.0 por construção, hit no-op
+	# sem animação nem destruição). Escala deriva de Barrier.BASE_SIZE
+	# para o colisor preencher exatamente a parede lateral gigante.
+	var side_positions := [
+		Vector2(arena.position.x - half, side_center_y),
+		Vector2(arena.end.x + half, side_center_y),
+	]
+	for pos in side_positions:
+		var barrier := BARRIER_SCENE.instantiate() as Barrier
+		barrier.position = pos
+		barrier.scale = side_size / Barrier.BASE_SIZE
+		barrier.add_to_group("level_spawned")
+		barrier.add_to_group(BOUNDARY_GROUP)
+		root.add_child(barrier)
 	var walls := [
-		# Esquerda: face interna na borda, do topo do céu à base.
-		[Vector2(bounds.position.x - half, side_center_y),
-			Vector2(BOUNDARY_THICKNESS, side_height)],
-		# Direita: espelho.
-		[Vector2(bounds.end.x + half, side_center_y),
-			Vector2(BOUNDARY_THICKNESS, side_height)],
 		# Topo: face interna no topo do céu (nenhum tiro válido alcança).
-		[Vector2(bounds.get_center().x, sky.position.y - half),
-			Vector2(bounds.size.x, BOUNDARY_THICKNESS)],
+		[Vector2(arena.get_center().x, sky.position.y - half),
+			Vector2(arena.size.x, BOUNDARY_THICKNESS)],
 		# Base: face interna na borda de baixo (rebote real).
-		[Vector2(bounds.get_center().x, bounds.end.y + half),
-			Vector2(bounds.size.x, BOUNDARY_THICKNESS)],
+		[Vector2(arena.get_center().x, arena.end.y + half),
+			Vector2(arena.size.x, BOUNDARY_THICKNESS)],
 	]
 	for wall in walls:
 		var body := StaticBody2D.new()
