@@ -19,16 +19,25 @@ extends StaticBody2D
 ## bala, igual ao metal. Indestrutível: nunca sofre `queue_free`, nunca
 ## altera velocidade da bala por código e nunca esconde o sprite.
 ##
+## Peça de TORRE (mesmo tamanho do `Floor`): cada `Barrier` ocupa
+## exatamente UMA célula da grade (`GridState.CELL_SIZE` x
+## `GridState.CELL_SIZE` em mundo, igual ao tile do `Floor`). O
+## `LevelBuilder` empilha N peças verticalmente para formar cada lateral
+## — uma pilha/torre subindo do topo do céu até a base — em vez de uma
+## única parede esticada. A escala de instanciação é
+## `GridState.cell_scale_for(BASE_SIZE)`, a mesma conta do `Floor`, então
+## as duas peças têm o mesmo tamanho em mundo em qualquer resolução.
+##
 ## Visual: `assets/sprite/barrier/barrier.jpg` (1024x1024), renderizado
 ## pelo `Sprite2D` da cena `barrier.tscn`. O colisor (`HitBox`,
 ## RectangleShape2D 1024x1024 com sobreposição 1.01, mesmo padrão das
-## cenas metal/stone/floor) casa exatamente com a arte em escala 1.0; o
-## `LevelBuilder` escala o nó para cobrir a parede lateral gigante.
+## cenas metal/stone/floor) casa exatamente com a arte em escala 1.0.
 
 ## Tamanho base da arte/colisor em px, escala 1.0. Medido de
 ## `assets/sprite/barrier/barrier.jpg` (1024x1024, quadrado perfeito).
-## O `LevelBuilder` deriva a escala como `parede / BASE_SIZE`, então o
-## colisor preenche exatamente a parede lateral gigante.
+## O `LevelBuilder` instancia com `GridState.cell_scale_for(BASE_SIZE)`,
+## então cada peça preenche exatamente UMA célula — o mesmo tamanho em
+## mundo que um tile do `Floor`.
 const BASE_SIZE := Vector2(1024, 1024)
 
 

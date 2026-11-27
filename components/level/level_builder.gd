@@ -227,29 +227,31 @@ func build_boundary(world: Node2D, def: LevelDefinition) -> Node2D:
 	mat.friction = 0.0
 	mat.bounce = 1.0
 	# Laterais afastadas da arena (barrier_rect): a face interna de cada
-	# `Barrier` fica BARRIER_FLOOR_GAP_CELLS células após o último Floor.
+	# torre fica BARRIER_FLOOR_GAP_CELLS células após o último Floor.
 	var arena := barrier_rect(def)
 	# Céu: só o topo sobe (laterais/base ficam nas bordas expandidas).
 	var sky := sky_rect_for(arena, def.base_shot_speed, def.power_max)
 	var half := BOUNDARY_THICKNESS * 0.5
-	var side_center_y := (sky.position.y + arena.end.y) * 0.5
-	var side_height := (arena.end.y - sky.position.y) + BOUNDARY_THICKNESS * 2.0
-	var side_size := Vector2(BOUNDARY_THICKNESS, side_height)
-	# Laterais: as duas `Barrier` do componente próprio (sprite neon
+	# Laterais: duas TORRES de `Barrier` (componente próprio, sprite neon
 	# visível, física bounce 1.0 / friction 0.0 por construção, hit no-op
-	# sem animação nem destruição). Escala deriva de Barrier.BASE_SIZE
-	# para o colisor preencher exatamente a parede lateral gigante.
-	var side_positions := [
-		Vector2(arena.position.x - half, side_center_y),
-		Vector2(arena.end.x + half, side_center_y),
-	]
-	for pos in side_positions:
-		var barrier := BARRIER_SCENE.instantiate() as Barrier
-		barrier.position = pos
-		barrier.scale = side_size / Barrier.BASE_SIZE
-		barrier.add_to_group("level_spawned")
-		barrier.add_to_group(BOUNDARY_GROUP)
-		root.add_child(barrier)
+	# sem animação nem destruição). Cada peça tem o MESMO tamanho em mundo
+	# que um tile do `Floor` (uma célula: `GridState.cell_scale_for` sobre
+	# `Barrier.BASE_SIZE`), empilhada verticalmente do topo do céu até a
+	# base — como uma pilha de Floor subindo, sem esticar nenhuma peça.
+	var barrier_scale := GridState.cell_scale_for(Barrier.BASE_SIZE)
+	var barrier_cells := int(ceil((arena.end.y - sky.position.y) / GridState.CELL_SIZE))
+	barrier_cells = maxi(barrier_cells, 1)
+	var side_centers_x := [arena.position.x, arena.end.x]
+	for center_x in side_centers_x:
+		for i in barrier_cells:
+			var cell_top := sky.position.y + float(i) * GridState.CELL_SIZE
+			var cell_center := Vector2(center_x, cell_top + GridState.CELL_SIZE * 0.5)
+			var barrier := BARRIER_SCENE.instantiate() as Barrier
+			barrier.position = cell_center
+			barrier.scale = barrier_scale
+			barrier.add_to_group("level_spawned")
+			barrier.add_to_group(BOUNDARY_GROUP)
+			root.add_child(barrier)
 	var walls := [
 		# Topo: face interna no topo do céu (nenhum tiro válido alcança).
 		[Vector2(arena.get_center().x, sky.position.y - half),
