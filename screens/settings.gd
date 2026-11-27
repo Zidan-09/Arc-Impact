@@ -30,6 +30,12 @@ var _on_idle: StyleBoxFlat
 var _off_active: StyleBoxFlat
 var _off_idle: StyleBoxFlat
 
+## Grupo exclusivo das 3 opções de controle: garante troca simultânea
+## (marcar a nova desmarca a anterior no mesmo frame, sem período com
+## duas ativas). `allow_unpress = false` impede desmarcar a opção atual
+## clicando nela — sempre existe uma marcada.
+var _ctrl_group: ButtonGroup
+
 
 func _ready() -> void:
 	_on_active = _make_pill_half(true, PILL_GREEN)
@@ -43,7 +49,10 @@ func _ready() -> void:
 	invert_off.pressed.connect(_on_invert_off)
 	back_button.pressed.connect(_on_back_pressed)
 
+	_ctrl_group = ButtonGroup.new()
+	_ctrl_group.allow_unpress = true
 	for i in ctrl_buttons.size():
+		ctrl_buttons[i].button_group = _ctrl_group
 		ctrl_buttons[i].toggled.connect(_on_ctrl_type_toggled.bind(i))
 
 	music_slider.set_volume(SettingsManager.get_music_volume())
@@ -53,6 +62,7 @@ func _ready() -> void:
 	var control_type := SettingsManager.get_control_type()
 	for i in ctrl_buttons.size():
 		ctrl_buttons[i].set_pressed_no_signal(i == control_type)
+	_ctrl_group.allow_unpress = false
 
 
 ## Monta uma metade do toggle: `is_left` arredonda só o lado esquerdo
@@ -112,13 +122,10 @@ func _apply_pill_style(button: Button, box: StyleBoxFlat, text_color: Color) -> 
 
 func _on_ctrl_type_toggled(pressed: bool, index: int) -> void:
 	if not pressed:
-		# Sempre existe uma opção marcada: reativa a que foi clicada.
-		ctrl_buttons[index].set_pressed_no_signal(true)
+		# Com o ButtonGroup exclusivo, este é só o "desligar" da opção
+		# anterior quando a nova liga no mesmo frame — ignora.
 		return
 	InterfaceSoundManager.pluck()
-	for i in ctrl_buttons.size():
-		if i != index:
-			ctrl_buttons[i].set_pressed_no_signal(false)
 	SettingsManager.set_control_type(index)
 
 
