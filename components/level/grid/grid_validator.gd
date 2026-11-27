@@ -14,6 +14,7 @@ const ERR_CANNON_FLOATING := "CANNON_FLOATING"
 const ERR_NO_TARGET := "NO_TARGET"
 const ERR_TARGET_ON_FLOOR := "TARGET_ON_FLOOR"
 const ERR_TARGET_TOO_CLOSE := "TARGET_TOO_CLOSE"
+const ERR_TARGET_CROWDED := "TARGET_CROWDED"
 const ERR_OBSTACLE_FLOATING := "OBSTACLE_FLOATING"
 const ERR_STRUCTURE_ISOLATED := "STRUCTURE_ISOLATED"
 const ERR_TRIVIAL := "TRIVIAL"
@@ -146,6 +147,20 @@ static func _check_target(grid: GridState, errors: Array[String]) -> void:
 	if c.x >= 0 and abs(c.x - t.x) + abs(c.y - t.y) < GridState.to_cells(MIN_CANNON_TARGET_CELLS):
 		# Distância de Manhattan mínima canhão↔alvo.
 		errors.append(ERR_TARGET_TOO_CLOSE)
+	# Contorno do alvo: 1 célula de distância de QUALQUER coisa. O alvo
+	# precisa respirar — obstáculo/viga encostada vira parede inalcançável
+	# (a bala não passa pela fresta) ou teto que mata o arco de chegada.
+	# Nota: o suporte do alvo (tower/float) ancora EMBAIXO, fora do anel.
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if dx == 0 and dy == 0:
+				continue
+			var v := grid.get_cell(t.x + dx, t.y + dy)
+			if v == GridState.Cell.EMPTY or v == -1:
+				continue
+			if GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE:
+				errors.append(ERR_TARGET_CROWDED)
+				return
 
 
 static func _connected_to_floor(grid: GridState) -> Dictionary:
@@ -176,6 +191,12 @@ static func _connected_to_floor(grid: GridState) -> Dictionary:
 
 
 static func _check_connectivity(grid: GridState, errors: Array[String]) -> void:
+	# Plataformas voadoras: StaticBody2D flutua sem gravidade, então o
+	# arquétipo `float` permite ilhas desconectadas do Floor — desde que
+	# cada peça encoste em algo (sem poeira de 1 célula solta).
+	if String(grid.archetype) == "float":
+		_check_connectivity_floating(grid, errors)
+		return
 	var reached := GridLevelValidator._connected_to_floor(grid)
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	for row in grid.rows:
@@ -198,6 +219,31 @@ static func _check_connectivity(grid: GridState, errors: Array[String]) -> void:
 				if not touches:
 					errors.append(ERR_STRUCTURE_ISOLATED)
 					return
+
+
+## Conectividade do arquétipo flutuante: cada ilha precisa ser sólida
+## (peças encostando umas nas outras), mas NÃO precisa alcançar o Floor.
+## O validador balístico continua obrigatório — ilha bonita mas sem arco
+## até o alvo cai em UNREACHABLE/NO_VIABLE_PATH de qualquer jeito.
+static func _check_connectivity_floating(grid: GridState, errors: Array[String]) -> void:
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for row in grid.rows:
+		for col in grid.cols:
+			var v := grid.get_cell(col, row)
+			if not (GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE):
+				continue
+			var touches := false
+			for d in dirs:
+				var w := grid.get_cell(col + d.x, row + d.y)
+				if w == GridState.Cell.FLOOR or GridState.is_obstacle(w) or w == GridState.Cell.STRUCTURE:
+					touches = true
+					break
+			if not touches:
+				if GridState.is_obstacle(v):
+					errors.append(ERR_OBSTACLE_FLOATING)
+				else:
+					errors.append(ERR_STRUCTURE_ISOLATED)
+				return
 
 
 ## Coerência do desafio: arquétipo precisa dos materiais certos e a
@@ -236,6 +282,16 @@ static func _check_challenge(grid: GridState, errors: Array[String]) -> void:
 				return
 		&"tower":
 			if total < GridState.to_cells(3):
+				errors.append(ERR_TRIVIAL)
+				return
+		&"float":
+			# Plataforma voadora: pelo menos uma ilha com 3+ células
+			# sólidas (senão é poeira) e pelo menos 2 materiais.
+			if total < GridState.to_cells(3):
+				errors.append(ERR_TRIVIAL)
+				return
+			var struct := grid.count(GridState.Cell.STRUCTURE)
+			if total + struct < GridState.to_cells(4):
 				errors.append(ERR_TRIVIAL)
 				return
 		&"mixed":

@@ -11,6 +11,7 @@ extends SceneTree
 func _init() -> void:
 	var failures: int = 0
 	failures += _case_structure()
+	failures += _case_target_ring()
 	failures += _case_determinism()
 	failures += _case_variety()
 	failures += _case_levels_progression()
@@ -73,9 +74,10 @@ func _check_def(def: LevelDefinition, ascii: String, tag: String) -> int:
 	var failures := 0
 	var grid := _grid_from_ascii(ascii)
 	var cell := GridState.CELL_SIZE
-	# Dimensões da resolução-base (12-14 x 7-10 células de 128px); a
-	# faixa válida acompanha GridState.RESOLUTION (área física igual).
-	if grid.cols < 12 * GridState.RESOLUTION or grid.cols > 14 * GridState.RESOLUTION \
+	# Dimensões da resolução-base (12-15 x 7-10 células de 128px);
+	# a faixa válida acompanha GridState.RESOLUTION (área física igual).
+	# O `float` usa grades mais largas (até 15-base).
+	if grid.cols < 12 * GridState.RESOLUTION or grid.cols > 15 * GridState.RESOLUTION \
 			or grid.rows < 7 * GridState.RESOLUTION or grid.rows > 10 * GridState.RESOLUTION:
 		printerr("  [dims:%s] grade %dx%d fora da faixa" % [tag, grid.cols, grid.rows])
 		failures += 1
@@ -96,6 +98,18 @@ func _check_def(def: LevelDefinition, ascii: String, tag: String) -> int:
 	if targets.size() != 1:
 		printerr("  [target:%s] ausente" % tag)
 		failures += 1
+	else:
+		# Anel do alvo: contorno imediato (8 vizinhos) sempre vazio de
+		# obstáculo/viga — 1 bloco de distância de qualquer coisa.
+		var tpos: Vector2i = targets[0]
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				if dx == 0 and dy == 0:
+					continue
+				var v := grid.get_cell(tpos.x + dx, tpos.y + dy)
+				if GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE:
+					printerr("  [target-ring:%s] peça colada no alvo em (%d,%d)" % [tag, tpos.x + dx, tpos.y + dy])
+					failures += 1
 	# Contagens def == grade.
 	if def.floors.size() != grid.count(GridState.Cell.FLOOR):
 		printerr("  [count:%s] floors %d != grade %d" % [tag, def.floors.size(), grid.count(GridState.Cell.FLOOR)])
@@ -197,6 +211,43 @@ func _case_variety() -> int:
 		return 1
 	print("  [variety] %d layouts / %d arquétipos em 8 seeds" % [seen.size(), archs.size()])
 	return 0
+
+
+## Anel do alvo + solubilidade: o contorno do alvo nasce vazio por
+## construção e toda fase aceita passa no validador com a munição
+## entregue (robustez: sem fase impossível).
+func _case_target_ring() -> int:
+	var failures := 0
+	var seen_archs := {}
+	for level in [1, 3, 5, 8, 12]:
+		for seed_value in [3, 13, 29, 77, 101, 2024]:
+			var result := FastLevelGenerator.generate(seed_value, level)
+			var def: LevelDefinition = result["def"]
+			var grid := _grid_from_ascii(String(result["grid_ascii"]))
+			grid.archetype = StringName(String(result["archetype"]))
+			seen_archs[String(result["archetype"])] = true
+			# 1) Anel livre: nenhum vizinho do alvo com obstáculo/viga.
+			var t := grid.find_first(GridState.Cell.TARGET)
+			for dy in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					if dx == 0 and dy == 0:
+						continue
+					var v := grid.get_cell(t.x + dx, t.y + dy)
+					if GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE:
+						printerr("  [target-ring:seed=%d level=%d] peça colada no alvo" % [seed_value, level])
+						failures += 1
+			# 2) Solubilidade: revalida com a munição entregue.
+			if not bool(result["fallback_used"]):
+				var check := GridLevelValidator.validate(grid, def.ammo)
+				if not bool(check["ok"]):
+					printerr("  [solvable:seed=%d level=%d] %s" % [seed_value, level, str(check["errors"])])
+					failures += 1
+	if seen_archs.size() < 3:
+		printerr("  [variety-archs] só %d arquétipos em 30 fases: %s" % [seen_archs.size(), str(seen_archs.keys())])
+		failures += 1
+	else:
+		print("  [target-ring] anel livre + solucionável; %d arquétipos vistos" % seen_archs.size())
+	return failures
 
 
 ## Progressão: fases iniciais sem metal obrigatório, fases altas com

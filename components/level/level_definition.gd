@@ -11,7 +11,7 @@ class_name LevelDefinition extends Resource
 ## rígidos). Dicts v1 (sem as chaves novas) desserializam com padrões
 ## que reproduzem a fase legada (chão plano via builder, canhão 0.2).
 
-const GENERATOR_VERSION: int = 3 # v3: grade discreta intencional (GridLevelGenerator)
+const GENERATOR_VERSION: int = 4 # v4: anel livre do alvo + plataformas voadoras (GridLevelGenerator)
 
 @export var seed: int = 0
 @export var generator_version: int = GENERATOR_VERSION

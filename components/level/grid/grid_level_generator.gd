@@ -11,14 +11,19 @@ class_name GridLevelGenerator extends RefCounted
 ## (seed, versão, fase) => mesma fase. Não instancia Nodes (só dados
 ## puros); a instanciação é do LevelBuilder existente.
 
-const MAX_CANDIDATES := 30
+const MAX_CANDIDATES := 50
 
 const ARCH_BREAK := &"break"
 const ARCH_RICOCHET := &"ricochet"
 const ARCH_MAZE := &"maze"
 const ARCH_VERTICAL := &"vertical"
 const ARCH_TOWER := &"tower"
+const ARCH_FLOAT := &"float"
 const ARCH_MIXED := &"mixed"
+
+## Raio de isolamento do alvo em células da matriz: o contorno imediato
+## (8 vizinhos) deve ficar vazio. "1 bloco" == 1 célula da matriz.
+const TARGET_RING := 1
 
 
 ## Porta de entrada. Retorna {"def", "grid_ascii", "archetype",
@@ -90,11 +95,60 @@ static func _build_candidate(rng: RandomNumberGenerator, level_number: int) -> G
 			_build_vertical(grid, rng)
 		ARCH_TOWER:
 			_build_tower(grid, rng)
+		ARCH_FLOAT:
+			_build_float(grid, rng, level_number >= 4)
 		_:
 			_build_mixed(grid, rng, level_number >= 4)
 	_add_cap_structures(grid, rng)
 	_add_ground_details(grid, rng)
+	# Higiene final: garante as invariantes duras por construção em vez
+	# de torcer para o sorteio acertar (robustez: menos rejeição boba).
+	_sanitize(grid)
 	return grid
+
+
+## Limpeza determinística pós-construção (sem RNG): desobstrui a boca do
+## canhão, esvazia o contorno do alvo e remove qualquer peça que tenha
+## caído dentro do anel do alvo. Roda DEPOIS de tudo (inclusive vigas e
+## detalhes), então o validador nunca recebe um candidato com
+## MUZZLE_BLOCKED ou TARGET_CROWDED por acidente de posicionamento.
+static func _sanitize(grid: GridState) -> void:
+	var c := grid.find_first(GridState.Cell.CANNON)
+	if c.x >= 0:
+		for dx in [1, 2]:
+			if grid.in_bounds(c.x + dx, c.y) and GridState.is_obstacle(grid.get_cell(c.x + dx, c.y)):
+				grid.set_cell(c.x + dx, c.y, GridState.Cell.EMPTY)
+	_clear_target_ring(grid)
+
+
+## Esvazia o contorno imediato do alvo (anel de 1 célula): o alvo fica
+## sempre a 1 bloco de distância de qualquer obstáculo/viga. Floor e
+## Cannon não contam (não bloqueiam o arco de chegada); o suporte do
+## alvo (tower/float) ancora a 2+ células, fora do anel.
+static func _clear_target_ring(grid: GridState) -> void:
+	var t := grid.find_first(GridState.Cell.TARGET)
+	if t.x < 0:
+		return
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			if dx == 0 and dy == 0:
+				continue
+			var col: int = t.x + dx
+			var row: int = t.y + dy
+			if not grid.in_bounds(col, row):
+				continue
+			var v := grid.get_cell(col, row)
+			if GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE:
+				grid.set_cell(col, row, GridState.Cell.EMPTY)
+
+
+## true quando (col,row) cai no anel de 1 célula do alvo. `_put_ob` e
+## as vigas recusam essas células por construção (o alvo respira).
+static func _in_target_ring(grid: GridState, col: int, row: int) -> bool:
+	var t := grid.find_first(GridState.Cell.TARGET)
+	if t.x < 0:
+		return false
+	return absi(col - t.x) <= TARGET_RING and absi(row - t.y) <= TARGET_RING and not (col == t.x and row == t.y)
 
 
 ## Arquétipo intencional, pesado pela progressão (vidro cedo, metal e
@@ -106,11 +160,16 @@ static func _pick_archetype(rng: RandomNumberGenerator, level_number: int) -> St
 		bag.append(ARCH_MIXED)
 	if level_number >= 3:
 		bag.append(ARCH_VERTICAL)
+		bag.append(ARCH_FLOAT)
 	if level_number >= 4:
 		bag.append(ARCH_RICOCHET)
+		bag.append(ARCH_FLOAT)
 	if level_number >= 5:
 		bag.append(ARCH_RICOCHET)
 		bag.append(ARCH_MIXED)
+	# Anti-repetição: o sorteio é guiado pela seed da tentativa (o RNG
+	# avança a cada candidato), então tentativas rejeitadas naturalmente
+	# variam o conceito em vez de repetir a mesma mão.
 	return bag[rng.randi_range(0, bag.size() - 1)]
 
 
@@ -131,6 +190,8 @@ static func _pick_dimensions(rng: RandomNumberGenerator, archetype: StringName) 
 			base = Vector2i(rng.randi_range(12, 13), rng.randi_range(9, 10))
 		ARCH_TOWER:
 			base = Vector2i(rng.randi_range(12, 14), rng.randi_range(8, 9))
+		ARCH_FLOAT:
+			base = Vector2i(rng.randi_range(13, 15), rng.randi_range(8, 10))
 		_:
 			base = Vector2i(rng.randi_range(12, 14), rng.randi_range(7, 10))
 	return Vector2i(base.x * GridState.RESOLUTION, base.y * GridState.RESOLUTION)
@@ -214,6 +275,9 @@ static func _place_target(grid: GridState, rng: RandomNumberGenerator, archetype
 static func _put_ob(grid: GridState, col: int, row: int, kind: int) -> bool:
 	if not grid.in_bounds(col, row) or not grid.is_empty(col, row):
 		return false
+	# Anel do alvo é sagrado: nenhuma peça nasce colada no alvo.
+	if _in_target_ring(grid, col, row):
+		return false
 	grid.set_cell(col, row, kind)
 	return true
 
@@ -275,12 +339,16 @@ static func _silhouette(grid: GridState, col0: int, heights: Array, base: int, b
 ## beiradas, telhados e portais CONECTADOS (a base do braço encosta na
 ## coluna que o originou, então nunca fica flutuante). É a peça que
 ## fecha a zona superior e faz o arco alto deixar de ser livre.
-## Retorna quantas células foram posicionadas.
-static func _arm(grid: GridState, col: int, row: int, dir: int, len_base: int, kind: int) -> int:
+## `len_cells` vem em CÉLULAS (já convertido): conta passos na grade.
+## Retorna quantas células foram posicionadas. Nunca invade o anel do
+## alvo (para antes dele).
+static func _arm(grid: GridState, col: int, row: int, dir: int, len_cells: int, kind: int) -> int:
 	var placed := 0
 	var c := col
-	for _i in GridState.to_cells(len_base):
+	for _i in len_cells:
 		c += dir
+		if _in_target_ring(grid, c, row):
+			break
 		if not _put_ob(grid, c, row, kind):
 			break
 		placed += 1
@@ -293,16 +361,21 @@ static func _arm(grid: GridState, col: int, row: int, dir: int, len_base: int, k
 ## vão ou destruir o obstáculo. Ancorada no pilar, nunca flutua.
 ## Usada nos arquétipos de DESTRUIÇÃO/CORREDOR; os de ricochete ficam
 ## de fora de propósito (o rebote precisa descer livre até o alvo).
+## Respeita o anel do alvo (pilar a 2+ células, beirada encosta no pilar,
+## nunca no alvo).
 static func _add_target_shelter(grid: GridState, rng: RandomNumberGenerator) -> void:
 	var t := grid.find_first(GridState.Cell.TARGET)
 	var roof_row := t.y - GridState.to_cells(1)
 	if roof_row < 0:
 		return
-	# Pilar do lado que sobra espaço (preferência: depois do alvo).
-	var pillar := t.x + GridState.to_cells(1)
+	# Pilar do lado que sobra espaço (preferência: depois do alvo), a 2+
+	# células para não invadir o anel de isolamento do alvo.
+	var pillar := t.x + GridState.to_cells(2)
 	if pillar >= grid.cols - 1:
-		pillar = t.x - GridState.to_cells(1)
+		pillar = t.x - GridState.to_cells(2)
 	if pillar <= 0 or not grid.in_bounds(pillar, 0):
+		return
+	if absi(pillar - t.x) <= TARGET_RING:
 		return
 	var floor_top := grid.floor_top_row_at(pillar)
 	if floor_top < 0:
@@ -313,7 +386,13 @@ static func _add_target_shelter(grid: GridState, rng: RandomNumberGenerator) -> 
 	var h_base := ceili(float(h_cells) / float(GridState.RESOLUTION))
 	_silhouette(grid, pillar, [h_base], GridState.Cell.STONE, GridState.Cell.STONE, GridState.Cell.GLASS)
 	var toward := -1 if pillar > t.x else 1
-	_arm(grid, pillar, roof_row, toward, GridState.to_cells(1), GridState.Cell.STONE)
+	# A beirada para 1 célula ANTES do alvo: encosta no pilar, paira ao
+	# lado do alvo sem invadir o anel (a peça que fecha o por-cima sem
+	# colar no alvo).
+	var arm_len := absi(pillar - t.x) - TARGET_RING - 1
+	if arm_len <= 0:
+		return
+	_arm(grid, pillar, roof_row, toward, arm_len, GridState.Cell.STONE)
 
 
 ## Barreira destrutível entre canhão e alvo: caminho só abre destruindo.
@@ -382,8 +461,92 @@ static func _build_ricochet(grid: GridState, rng: RandomNumberGenerator) -> void
 	if top >= 0:
 		_arm(grid, mid, top, toward, GridState.to_cells(2), GridState.Cell.METAL)
 	# Poste baixo à esquerda do alvo (moldura, nunca raspão alto).
+	# Longe do anel do alvo (o `_put_ob` já recusa, o `_sanitize` garante).
 	var post_col := maxi(c.x + 1, t.x - GridState.to_cells(4))
 	_put_ob(grid, post_col, grid.rows - 2, GridState.Cell.GLASS)
+
+
+## Plataformas voadoras: 2-4 ilhas de 2-4 células flutuando no ar (sem
+## pilar até o Floor). StaticBody2D não tem gravidade, então ilha flutua
+## de verdade no jogo; o validador `float` exige ilha sólida (peças
+## encostadas) e o balístico exige arco até o alvo. 3 VARIANTES:
+##   1 ILHAS   - 3 plataformas isoladas em alturas/larguras distintas.
+##   2 PONTE   - 2 ilhas + viga de Structure ligando (ponte no céu).
+##   3 ESCADA  - ilhas em degraus ascendentes até o alvo.
+## Metal só a partir da fase 4 (mesma progressão do resto).
+static func _build_float(grid: GridState, rng: RandomNumberGenerator, allow_metal: bool) -> void:
+	var c := grid.find_first(GridState.Cell.CANNON)
+	var t := grid.find_first(GridState.Cell.TARGET)
+	var span_l := c.x + 3
+	var span_r := mini(t.x - 1, grid.cols - 1)
+	if span_r - span_l < 4:
+		span_l = maxi(c.x + 2, t.x - 6)
+		span_r = t.x - 1
+	if span_l >= span_r or span_l < 0 or span_r >= grid.cols:
+		return # grade estreita demais: valida o vazio (vira rejeição honesta)
+	var top_limit := maxi(1, mini(t.y - 1, grid.rows - 3))
+	var bottom_limit := maxi(top_limit + 1, grid.rows - 4)
+	var mirror := GridState.Cell.METAL if allow_metal else GridState.Cell.STONE
+	match rng.randi_range(0, 2):
+		1: # PONTE: duas ilhas + viga ligando no céu.
+			var left_col := rng.randi_range(span_l, maxi(span_l, span_r - 3))
+			var left_row := rng.randi_range(maxi(0, top_limit - 2), bottom_limit)
+			_float_platform(grid, left_col, left_row, rng.randi_range(2, 3), GridState.Cell.STONE)
+			var right_col := mini(span_r - 1, left_col + rng.randi_range(2, 3))
+			var right_row := clampi(left_row + rng.randi_range(-1, 1), 0, grid.rows - 3)
+			_float_platform(grid, right_col, right_row, rng.randi_range(2, 3), mirror)
+			_float_beam(grid, left_col + 1, left_row, right_col, right_row)
+		2: # ESCADA: ilhas subindo em degraus até perto do alvo.
+			var steps := rng.randi_range(2, 3)
+			var step_w := maxi(2, (span_r - span_l) / maxi(steps, 1))
+			var row := clampi(bottom_limit - 1, 0, grid.rows - 3)
+			for s in steps:
+				var col := mini(span_r - 1, span_l + s * step_w)
+				var kind := GridState.Cell.GLASS if s == 0 else (mirror if (s == steps - 1 and allow_metal) else GridState.Cell.STONE)
+				_float_platform(grid, col, row, 2, kind)
+				row = maxi(0, row - 1)
+		_: # ILHAS: três plataformas isoladas, alturas e materiais variados.
+			var kinds: Array = [GridState.Cell.GLASS, GridState.Cell.STONE, mirror]
+			for i in 3:
+				var col := span_l + int(float(span_r - span_l) * float(i) / 2.5) + rng.randi_range(0, 1)
+				col = clampi(col, span_l, span_r - 1)
+				var row := rng.randi_range(maxi(0, top_limit - 2), bottom_limit)
+				_float_platform(grid, col, row, rng.randi_range(2, 3), kinds[i % kinds.size()])
+	# Âncora baixa opcional (degrau perto do alvo, sem colar nele).
+	if rng.randf() < 0.6:
+		var post_col := maxi(c.x + 1, t.x - GridState.to_cells(4))
+		_put_ob(grid, post_col, grid.rows - 2, GridState.Cell.GLASS)
+
+
+## Uma plataforma flutuante: `width` células LADO A LADO na mesma linha
+## (ilha sólida: peças encostadas, sem poeira solta). Nasce DIRETO na
+## grade (sem `_stack`/Floor) — é flutuante por construção. Respeita o
+## anel do alvo e a boca do canhão; células ocupadas são puladas (a ilha
+## nasce menor em vez de furar peça existente).
+static func _float_platform(grid: GridState, col: int, row: int, width: int, kind: int) -> void:
+	for dx in width:
+		_put_ob(grid, col + dx, row, kind)
+
+
+## Viga de Structure ligando duas ilhas (ponte no céu): linha reta entre
+## os topos, só quando o caminho está vazio e fora do anel do alvo.
+static func _float_beam(grid: GridState, col_a: int, row_a: int, col_b: int, row_b: int) -> void:
+	if col_a == col_b:
+		return
+	var row := mini(row_a, row_b)
+	var step := 1 if col_b > col_a else -1
+	var cc := mini(col_a, col_b) + 1
+	var end_cc := maxi(col_a, col_b)
+	while cc < end_cc:
+		if not grid.in_bounds(cc, row) or not grid.is_empty(cc, row):
+			return
+		if _in_target_ring(grid, cc, row):
+			return
+		cc += 1
+	cc = mini(col_a, col_b) + 1
+	while cc < end_cc:
+		grid.set_cell(cc, row, GridState.Cell.STRUCTURE)
+		cc += 1
 
 
 ## Corredor: o projétil precisa descobrir a passagem. 3 VARIANTES de
@@ -470,6 +633,7 @@ static func _build_tower(grid: GridState, rng: RandomNumberGenerator) -> void:
 	# Ala lateral (prédio anexo). A viga de coroamento vai na linha do
 	# topo mais BAIXO dos dois (maxi, não mini-1): encosta nos dois
 	# lados e nasce conectada, virando telhado/ponte de verdade.
+	# O vão respeita o anel do alvo (a viga para antes dele).
 	var wing_gap := GridState.to_cells(2)
 	var wing := t.x - wing_gap if t.x - wing_gap > GridState.to_cells(3) else t.x + wing_gap
 	if not grid.in_bounds(wing, 0):
@@ -482,7 +646,9 @@ static func _build_tower(grid: GridState, rng: RandomNumberGenerator) -> void:
 				var h_base := ceili(float(h_cells) / float(GridState.RESOLUTION))
 				_silhouette(grid, wing, [maxi(2, h_base)], GridState.Cell.STONE, GridState.Cell.STONE, GridState.Cell.GLASS)
 				var toward := 1 if wing < t.x else -1
-				_arm(grid, wing, roof_row, toward, GridState.to_cells(1), GridState.Cell.STONE)
+				var arm_len := absi(wing - t.x) - TARGET_RING - 1
+				if arm_len > 0:
+					_arm(grid, wing, roof_row, toward, arm_len, GridState.Cell.STONE)
 				return
 			_stack(grid, wing, [GridState.Cell.STONE, GridState.Cell.GLASS])
 		2: # ZIGURATE: ala em degraus, um lado mais alto que o outro.
@@ -497,6 +663,8 @@ static func _build_tower(grid: GridState, rng: RandomNumberGenerator) -> void:
 		var step := 1 if wing > t.x else -1
 		var cc := t.x + step
 		while cc != wing:
+			if _in_target_ring(grid, cc, beam_row):
+				break
 			if grid.in_bounds(cc, beam_row) and grid.is_empty(cc, beam_row):
 				grid.set_cell(cc, beam_row, GridState.Cell.STRUCTURE)
 			cc += step
@@ -578,7 +746,8 @@ static func _pairs_by_span(tops: Array) -> Array:
 ## Tenta ligar os topos a e b com uma viga. Exige vão físico livre, a
 ## linha do topo mais baixo vazia em todo o vão e os dois topos do
 ## mesmo lado do alvo (nunca encurrala o alvo nem crava viga na linha
-## dele). Devolve true quando posicionou.
+## dele). O traçado recusa o anel do alvo por construção. Devolve true
+## quando posicionou.
 static func _try_beam(grid: GridState, a: Vector2i, b: Vector2i, t: Vector2i, rows_used: Array[int]) -> bool:
 	if absi(a.x - b.x) < 2 or absi(a.x - b.x) > GridState.to_cells(4):
 		return false
@@ -591,6 +760,8 @@ static func _try_beam(grid: GridState, a: Vector2i, b: Vector2i, t: Vector2i, ro
 	var cc := a.x + step
 	while cc != b.x:
 		if not grid.in_bounds(cc, row) or not grid.is_empty(cc, row):
+			return false
+		if _in_target_ring(grid, cc, row):
 			return false
 		cc += step
 	cc = a.x + step
@@ -616,12 +787,16 @@ static func _add_ground_details(grid: GridState, rng: RandomNumberGenerator) -> 
 		[GridState.Cell.GLASS],
 		[GridState.Cell.STONE],
 		[GridState.Cell.STONE, GridState.Cell.GLASS],
+		[GridState.Cell.GLASS, GridState.Cell.GLASS],
+		[GridState.Cell.STONE, GridState.Cell.STONE, GridState.Cell.GLASS],
 	]
-	for _spot in GridState.to_cells(rng.randi_range(1, 2)):
+	for _spot in GridState.to_cells(rng.randi_range(1, 3)):
 		var col := rng.randi_range(min_col, grid.cols - 1)
 		var top := grid.floor_top_row_at(col) - 1
 		if not grid.in_bounds(col, top) or not grid.is_empty(col, top):
 			continue # coluna já ocupada (alvo/peça/viga): nada a detalhar
+		if _in_target_ring(grid, col, top):
+			continue # anel do alvo: sem detalhe colado nele
 		_stack(grid, col, designs[rng.randi_range(0, designs.size() - 1)])
 
 
@@ -633,9 +808,9 @@ static func to_def(grid: GridState, seed_value: int, level_number: int, ammo: in
 	def.level_number = level_number
 	def.ammo = ammo
 	def.world_bounds = grid.phase_bounds()
-	# Nudge do pé sobre o apoio: ajuste da arte do canhão em px-base,
-	# dividido pela resolução para manter o MESMO encaixe relativo.
-	def.cannon_position = GridLevelValidator.cannon_world_pos(grid) + Vector2(0, 30.0 / GridState.RESOLUTION)
+	# Origem no centro da célula: o pé (FOOT_DROP x escala) cai exatamente
+	# no topo do Floor (meia célula abaixo da origem).
+	def.cannon_position = GridLevelValidator.cannon_world_pos(grid)
 	# Escala da arte do canhão acompanha a célula (mesma proporção).
 	def.cannon_scale = Cannon.CANNON_SCALE / GridState.RESOLUTION
 	# Floors: tile de exatamente CELL_SIZE (500px de arte+colisor).
@@ -696,8 +871,8 @@ static func to_def(grid: GridState, seed_value: int, level_number: int, ammo: in
 	def.target = TargetDefinition.new()
 	def.target.position = grid.world_pos(t.x, t.y)
 	def.target.rotation_degrees = 90.0 if (seed_value + level_number) % 2 == 0 else 0.0
-	def.target.role = &"high" if grid.archetype == ARCH_VERTICAL else &"foot"
-	def.target.exception = grid.archetype == ARCH_RICOCHET or grid.archetype == ARCH_MAZE
+	def.target.role = &"high" if grid.archetype == ARCH_VERTICAL else (&"sky" if grid.archetype == ARCH_FLOAT else &"foot")
+	def.target.exception = grid.archetype == ARCH_RICOCHET or grid.archetype == ARCH_MAZE or grid.archetype == ARCH_FLOAT
 	var tags: Array[StringName] = [grid.archetype, &"grid"]
 	def.composition_tags = tags
 	return def
@@ -728,18 +903,31 @@ static func _role_for(grid: GridState, col: int, row: int) -> String:
 	var v := grid.get_cell(col, row)
 	if v == GridState.Cell.METAL:
 		return "mirror"
+	if GridState.is_obstacle(below) or below == GridState.Cell.STRUCTURE:
+		return "joint"
 	if GridState.is_obstacle(grid.get_cell(col, row - 1)):
 		return "shaft"
-	return "top"
+	# Sem nada embaixo: peça de ilha flutuante (só existe no `float`,
+	# onde o validador próprio garante ilha sólida + arco válido).
+	return "float_top" if String(grid.archetype) == "float" else "top"
 
 
 static func _anchor_for(grid: GridState, id_by_cell: Dictionary, col: int, row: int) -> String:
-	var below_key := Vector2i(col, row + 1)
-	if grid.get_cell(col, row + 1) == GridState.Cell.FLOOR:
+	var below := grid.get_cell(col, row + 1)
+	if below == GridState.Cell.FLOOR:
 		return "floor"
+	var below_key := Vector2i(col, row + 1)
 	if id_by_cell.has(below_key):
 		return String(id_by_cell[below_key])
-	return "floor"
+	# Peça flutuante (ilha do `float`): ancora na vizinhança lateral
+	# quando houver, senão declara o céu (sem pai físico).
+	var left_key := Vector2i(col - 1, row)
+	var right_key := Vector2i(col + 1, row)
+	if id_by_cell.has(left_key):
+		return String(id_by_cell[left_key])
+	if id_by_cell.has(right_key):
+		return String(id_by_cell[right_key])
+	return "sky" if String(grid.archetype) == "float" else "floor"
 
 
 static func _links_for(grid: GridState, id_by_cell: Dictionary, col: int, row: int) -> Array:
@@ -773,7 +961,8 @@ static func _is_horizontal_link(grid: GridState, col: int, row: int) -> bool:
 
 
 ## Rede final: fase mínima válida (barreira de vidro = desafio de
-## destruição; arco aberto existe ignorando obstáculos).
+## destruição; arco aberto existe ignorando obstáculos). O alvo nasce
+## com o anel livre por construção (alvo alto, barreira no meio).
 ## Todos os números aqui são células-base: na resolução 1 o desenho é
 ## idêntico ao original; na resolução N ele cresce na mesma proporção.
 static func _ultimate_grid(_level_number: int) -> GridState:
@@ -785,9 +974,13 @@ static func _ultimate_grid(_level_number: int) -> GridState:
 	for col in [GridState.to_cells(4), GridState.to_cells(5)]:
 		grid.set_cell(col, grid.rows - 2, GridState.Cell.FLOOR)
 	grid.set_cell(GridState.to_cells(1), grid.rows - 2, GridState.Cell.CANNON)
-	grid.set_cell(grid.cols - 2, grid.rows - 1 - GridState.to_cells(2), GridState.Cell.TARGET)
+	var tcol := grid.cols - 2
+	var trow := grid.rows - 1 - GridState.to_cells(3)
+	grid.set_cell(tcol, trow, GridState.Cell.TARGET)
 	var mid := GridState.to_cells(7)
-	# Barreira de 2 células-base de altura sobre o piso.
+	# Barreira de 2 células-base de altura sobre o piso, longe do alvo.
 	for step in GridState.to_cells(2):
-		grid.set_cell(mid, grid.rows - 2 - step, GridState.Cell.GLASS)
+		if absi(mid - tcol) > TARGET_RING or absi(grid.rows - 2 - step - trow) > TARGET_RING:
+			grid.set_cell(mid, grid.rows - 2 - step, GridState.Cell.GLASS)
+	_clear_target_ring(grid)
 	return grid
