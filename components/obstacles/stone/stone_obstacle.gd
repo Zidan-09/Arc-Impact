@@ -33,8 +33,8 @@ const SHARD_BASE_SCALE := 0.12
 @onready var polishedTexture = $PolishedStone
 @onready var hit_box: CollisionShape2D = $HitBox
 
-var stoneLife := 2
-var is_destroyed := false
+var stoneLife: int = 2
+var is_destroyed: bool = false
 
 func _ready() -> void:
 	super._ready()

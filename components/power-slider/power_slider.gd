@@ -24,7 +24,7 @@ const POWER_LEVELS := 10
 @export_range(0.0001, 0.01, 0.0001)
 var sensitivity: float = 0.0012
 
-var dragging := false
+var dragging: bool = false
 
 ## Nível selecionado — fonte da verdade do slider (inteiro, 1..POWER_LEVELS).
 var power_level: int = 1

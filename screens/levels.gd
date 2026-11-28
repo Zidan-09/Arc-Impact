@@ -21,7 +21,7 @@ const HINT_FADE := 0.4
 @onready var back_button: TextureButton = $Header/Back/Home
 @onready var hint: Label = $Hint
 
-var _hint_timer := 0.0
+var _hint_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	if _hint_timer <= 0.0:
 		return
 	_hint_timer -= delta
-	var fade := hint.modulate
+	var fade: Color = hint.modulate
 	fade.a = clampf(_hint_timer / HINT_FADE, 0.0, 1.0)
 	hint.modulate = fade
 	if _hint_timer <= 0.0:

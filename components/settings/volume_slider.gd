@@ -22,7 +22,7 @@ const MAX_VOLUME := 100
 @onready var track: Panel = $Track
 @onready var fill: TextureRect = $Track/Fill
 
-var dragging := false
+var dragging: bool = false
 
 ## Valor atual em porcentagem (0..100). Fonte da verdade do slider.
 var volume: int = 50
@@ -31,7 +31,7 @@ var volume: int = 50
 ## cursor no momento em que o arraste começou pelo handle. Preserva a
 ## "pegada" para o knob não pular para o cursor no primeiro movimento;
 ## o movimento continua 1:1 (sem sensibilidade / sem acumulador).
-var _drag_offset := 0.0
+var _drag_offset: float = 0.0
 
 signal volume_changed(value: int)
 

@@ -191,12 +191,14 @@ static func _connected_to_floor(grid: GridState) -> Dictionary:
 
 
 static func _check_connectivity(grid: GridState, errors: Array[String]) -> void:
-	# Plataformas voadoras: StaticBody2D flutua sem gravidade, então o
-	# arquétipo `float` permite ilhas desconectadas do Floor — desde que
-	# cada peça encoste em algo (sem poeira de 1 célula solta).
-	if String(grid.archetype) == "float":
-		_check_connectivity_floating(grid, errors)
-		return
+	# REGRA ÚNICA para todos os arquétipos (inclui o `float`): todo
+	# obstáculo/structure precisa alcançar algum Floor por adjacência-4
+	# através de Floor/obstáculo/structure. O Floor pode ser o solo OU
+	# uma ilha flutuante — ilha é corpo próprio de Floor, então a BFS a
+	# partir de TODOS os Floors já cobre os dois casos sem exceção.
+	# Ilha pura (só Floor, sem nada em cima) passa livre: não há peça
+	# para validar. Peça "visualmente próxima" da plataforma mas sem
+	# encostar NÃO passa (sem contato não entra no `reached`).
 	var reached := GridLevelValidator._connected_to_floor(grid)
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	for row in grid.rows:
@@ -219,31 +221,6 @@ static func _check_connectivity(grid: GridState, errors: Array[String]) -> void:
 				if not touches:
 					errors.append(ERR_STRUCTURE_ISOLATED)
 					return
-
-
-## Conectividade do arquétipo flutuante: cada ilha precisa ser sólida
-## (peças encostando umas nas outras), mas NÃO precisa alcançar o Floor.
-## O validador balístico continua obrigatório — ilha bonita mas sem arco
-## até o alvo cai em UNREACHABLE/NO_VIABLE_PATH de qualquer jeito.
-static func _check_connectivity_floating(grid: GridState, errors: Array[String]) -> void:
-	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	for row in grid.rows:
-		for col in grid.cols:
-			var v := grid.get_cell(col, row)
-			if not (GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE):
-				continue
-			var touches := false
-			for d in dirs:
-				var w := grid.get_cell(col + d.x, row + d.y)
-				if w == GridState.Cell.FLOOR or GridState.is_obstacle(w) or w == GridState.Cell.STRUCTURE:
-					touches = true
-					break
-			if not touches:
-				if GridState.is_obstacle(v):
-					errors.append(ERR_OBSTACLE_FLOATING)
-				else:
-					errors.append(ERR_STRUCTURE_ISOLATED)
-				return
 
 
 ## Coerência do desafio: arquétipo precisa dos materiais certos e a
@@ -285,13 +262,24 @@ static func _check_challenge(grid: GridState, errors: Array[String]) -> void:
 				errors.append(ERR_TRIVIAL)
 				return
 		&"float":
-			# Plataforma voadora: pelo menos uma ilha com 3+ células
-			# sólidas (senão é poeira) e pelo menos 2 materiais.
-			if total < GridState.to_cells(3):
+			# Ilhas de Floor: exige 2+ ilhas flutuantes reais (grupos de
+			# Floor desconectados da base) com tamanho legível, e desafio
+			# de verdade em cima/entre elas (obstáculos apoiados ou viga
+			# ligando). Ilha pura conta como composição — mas a fase não
+			# pode ser só plataforma vazia: pede construção ou travessia.
+			var islands := grid.island_groups()
+			if islands.size() < 2:
+				errors.append(ERR_TRIVIAL)
+				return
+			var solid := 0
+			for group in islands:
+				if (group as Array).size() >= GridState.to_cells(2):
+					solid += 1
+			if solid < 2:
 				errors.append(ERR_TRIVIAL)
 				return
 			var struct := grid.count(GridState.Cell.STRUCTURE)
-			if total + struct < GridState.to_cells(4):
+			if total < GridState.to_cells(2) and struct < GridState.to_cells(2):
 				errors.append(ERR_TRIVIAL)
 				return
 		&"mixed":
