@@ -487,9 +487,9 @@ static func _cell_entry(from: Vector2, to: Vector2, grid: GridState, cell: Vecto
 
 
 ## Ponto e normal da parede do contorno do mundo atingida pelo segmento
-## (from→to) que escapa de `phase` (as faces internas das laterais/base
-## coincidem com as bordas da arena; o topo fica no céu elevado — ver
-## LevelBuilder.sky_rect_for e `sample_arcs`). Método dos slabs no
+## (from→to) que escapa de `phase` (as faces internas das LATERAIS e do
+## TOPO coincidem com as bordas de `phase`; EMBAIXO É ABERTO — ver
+## LevelBuilder.build_boundary e `sample_arcs`). Método dos slabs no
 ## retângulo, invertido: o ponto de partida está DENTRO e o de chegada
 ## FORA, então a face é a de menor t de SAÍDA. Canto (saída exata pela
 ## quina) soma as normais, como `_cell_entry`/CCD. Retorna {} quando o
@@ -508,10 +508,13 @@ static func _phase_wall_entry(from: Vector2, to: Vector2, phase: Rect2) -> Dicti
 		if t_edge >= 0.0 and t_edge <= 1.0 and y_at >= phase.position.y and y_at <= phase.end.y:
 			tx = t_edge
 	if absf(d.y) > 0.000001:
-		var t_edge := (phase.position.y - from.y) / d.y if d.y < 0.0 else (phase.end.y - from.y) / d.y
-		var x_at := from.x + d.x * t_edge
-		if t_edge >= 0.0 and t_edge <= 1.0 and x_at >= phase.position.x and x_at <= phase.end.x:
-			ty = t_edge
+		# Só o TOPO rebate: embaixo é aberto (sem parede na base) — o
+		# tiro que cai sai da fase em vez de espelhar.
+		if d.y < 0.0:
+			var t_edge := (phase.position.y - from.y) / d.y
+			var x_at := from.x + d.x * t_edge
+			if t_edge >= 0.0 and t_edge <= 1.0 and x_at >= phase.position.x and x_at <= phase.end.x:
+				ty = t_edge
 	if is_inf(tx) and is_inf(ty):
 		return {}
 	var normal: Vector2
@@ -532,10 +535,10 @@ static func _phase_wall_entry(from: Vector2, to: Vector2, phase: Rect2) -> Dicti
 ## jogo, sem simulação paralela: gravidade do projeto, boca via
 ## Cannon.muzzle_state_for, captura do alvo pelo GravityArea, desaceleração
 ## de travessia, piso que segura a bala, ricochete no metal e contorno do
-## mundo (as laterais/base de LevelBuilder.build_boundary rebatem em
-## espelho perfeito via `_phase_wall_entry` — o tiro nunca escapa pelos
-## lados/baixo; o TOPO fica no céu elevado e nenhum arco válido o
-## alcança, então arcos altos voam livres).
+## mundo (só as LATERAIS de LevelBuilder.build_boundary rebatem em
+## espelho perfeito via `_phase_wall_entry`; o TOPO fica no céu elevado
+## e nenhum arco válido o alcança, então arcos altos voam livres; EMBAIXO
+## É ABERTO — o tiro que cai sai da fase e o arco aborta, sem rebote).
 ##
 ## Regras de munição usadas (as mesmas do jogo):
 ##  - vidro: 1 hit e quebra => atravessa NO MESMO disparo, x0.85;
@@ -583,13 +586,14 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 	var arena := grid.phase_bounds()
 	# Céu elevado (LevelBuilder.sky_rect_for): o topo sobe até o limite do
 	# tiro com força máxima (ápice v²/2g + folga), então nenhum arco válido
-	# encosta lá em cima — só laterais/base rebatem de verdade. Mesma conta
+	# encosta lá em cima — só as laterais rebatem de verdade. Mesma conta
 	# da física (`build_boundary`, espelhando os padrões de LevelDefinition:
 	# base_shot_speed/power_max), então solver e jogo concordam. A arena
 	# aqui é expandida como na física (`LevelBuilder.barrier_rect` sobre
 	# `phase_bounds`): as laterais ficam BARRIER_FLOOR_GAP_CELLS células
 	# além do Floor, e o solver espelha na mesma linha — física e previsão
-	# continuam concordando.
+	# continuam concordando. Embaixo é ABERTO (sem parede na base): o
+	# tiro que cai sai da fase e o arco aborta, sem espelho.
 	# Nota: o ponto de partida (boca do cano) pode nascer ACIMA da arena
 	# (canhão alto + ângulo máximo), mas sempre DENTRO do céu — com o teto
 	# baixo antigo ele nascia fora e o espelho da primeira iteração era
@@ -626,21 +630,23 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 			# Teto de passos = voo completo do arco mais alto (tiro vertical
 			# a 2000 px/s leva ~2.04s só para o ápice e ~4.1s para voltar
 			# à altura inicial — 245 passos; 300 dá folga para o alvo
-			# abaixo da boca + eventuais rebotes nas laterais/base).
+			# abaixo da boca + eventuais rebotes nas laterais).
 			for _step in 300:
 				vel += Vector2(0, gravity) * dt
 				var nxt := pos + vel * dt
 				if _segment_hits_circle(pos, nxt, target_pos, capture):
 					hit = true
 					break
-				# Contorno do mundo (laterais/base de LevelBuilder.build_boundary):
-				# as faces internas coincidem com `phase` e rebatem com
-				# física de metal (espelho perfeito). O solver reflete o
-				# segmento que cruzaria a borda e segue a simulação — o
-				# tiro nunca escapa pelos lados/baixo. O TOPO fica no céu
-				# elevado (`phase` já inclui a elevação): nenhum arco
-				# válido o alcança, então arcos altos voam livres sem
-				# ricochete (antes: break no `kill` de +300px).
+				# Contorno do mundo (só laterais + topo de
+				# LevelBuilder.build_boundary): as faces internas coincidem
+				# com `phase` e rebatem com física de metal (espelho
+				# perfeito). O solver reflete o segmento que cruzaria a
+				# borda lateral e segue a simulação — o tiro nunca escapa
+				# pelos lados. O TOPO fica no céu elevado (`phase` já
+				# inclui a elevação): nenhum arco válido o alcança, então
+				# arcos altos voam livres sem ricochete. EMBAIXO É ABERTO:
+				# sair por baixo não espelha — o tiro cai da fase e o arco
+				# aborta (ver o `break` no `nxt.y` abaixo).
 				var wall := _phase_wall_entry(pos, nxt, phase)
 				if not wall.is_empty():
 					var normal: Vector2 = wall["normal"]
@@ -653,6 +659,9 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 						break
 					pos = (wall["point"] as Vector2) + vel.normalized() * CONTACT_EPSILON
 					continue
+				# Base aberta: caiu abaixo da arena = tiro perdido.
+				if nxt.y > phase.end.y:
+					break
 				var cell := grid.cell_of(nxt)
 				if cell.x < 0:
 					# Região livre do céu (acima/ao lado da grade, mas dentro

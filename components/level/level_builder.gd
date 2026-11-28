@@ -24,22 +24,21 @@ const GROUND_SCALE := Vector2(0.2, 0.2)
 ## Contorno do mundo: barreira física que prende o disparo na fase.
 ## Duas laterais (`Barrier`, componente próprio com sprite neon visível
 ## e física bounce 1.0 / friction 0.0 — ricochete pleno, sem perda de
-## energia) + topo e base (StaticBody2D invisíveis com a mesma física),
-## posicionadas POR FORA da arena, com a face interna das laterais/base
+## energia) + topo (StaticBody2D invisível com a mesma física),
+## posicionados POR FORA da arena, com a face interna das laterais
 ## alinhada às bordas da `barrier_rect` (arena expandida em
 ## `BARRIER_FLOOR_GAP_CELLS` células para cada lado — pelo menos 5
 ## posições livres entre o último `Floor` e o início da `Barrier`).
 ## O TOPO é a exceção: fica elevado até o limite que o tiro alcança com
 ## força máxima (ápice balístico `v²/2g` + `CEILING_MARGIN`), então arcos
 ## altos voam livres sem ricochetear no teto — só tiros além do envelope
-## (impossíveis de alcançar jogando) o tocariam. É o que permite fases
-## com ricochetes longos e arcos altos: em vez de escapar para o vazio,
-## a bala rebate nas laterais/base e volta ao jogo.
+## (impossíveis de alcançar jogando) o tocariam. A BASE é ABERTA de
+## propósito: não há parede embaixo — o tiro que cai sai da fase e é
+## descartado (kill embaixo da arena), sem ricochete no chão do mundo.
 ## Grupo próprio ("world_boundary") para o feedback de impacto da bala
 ## (`Bullet._impact_material` => metal) + "level_spawned" para o ciclo de
 ## vida (limpeza na troca de fase). As laterais são VISÍVEIS (sprite neon
-## da `Barrier`); topo/base seguem invisíveis — o rebote da base acontece
-## na borda da arena, fora do foco da câmera.
+## da `Barrier`); o topo segue invisível — fora do foco da câmera.
 const BOUNDARY_GROUP := "world_boundary"
 const BOUNDARY_THICKNESS := 100.0
 ## Distância mínima entre o limite do `Floor` e o início da `Barrier`,
@@ -149,14 +148,17 @@ func build_ground(world: Node2D) -> Array:
 	return floors
 
 
-## Contorno do mundo (ver consts acima): um Node2D com 4 filhos —
-## laterais ESQUERDA/DIREITA como `Barrier` (sprite neon visível, física
-## bounce 1.0 / friction 0.0) e TOPO/BASE como StaticBody2D invisíveis de
-## `BOUNDARY_THICKNESS` px. Laterais e base têm a face interna alinhada
-## às bordas da `barrier_rect` (arena expandida — ver `barrier_rect`):
-## as `Barrier` começam pelo menos `BARRIER_FLOOR_GAP_CELLS` células após
-## o último `Floor` (`world_bounds` == área exata da grade, então a borda
-## da arena é o limite do `Floor`). O TOPO é elevado até `sky_rect` (ver
+## Contorno do mundo (ver consts acima): um Node2D com as laterais
+## ESQUERDA/DIREITA como `Barrier` (sprite neon visível, física
+## bounce 1.0 / friction 0.0) + TOPO como StaticBody2D invisível de
+## `BOUNDARY_THICKNESS` px. SEM parede na base: embaixo é aberto — o
+## tiro que cai sai da fase e é descartado pelo descarte abaixo da
+## arena (ver `Bullet`), sem ricochete. Laterais têm a face interna
+## alinhada às bordas da `barrier_rect` (arena expandida — ver
+## `barrier_rect`): as `Barrier` começam pelo menos
+## `BARRIER_FLOOR_GAP_CELLS` células após o último `Floor`
+## (`world_bounds` == área exata da grade, então a borda da arena é o
+## limite do `Floor`). O TOPO é elevado até `sky_rect` (ver
 ## `max_apex_lift`) para nenhum arco válido encostar lá em cima. O rebote
 ## vem do motor + CCD da bala, sem código de gameplay — `Barrier.hit()`
 ## é no-op intencional, então `Bullet` trata o impacto como metal
@@ -203,8 +205,10 @@ static func max_apex_lift(speed: float, power_max: float) -> float:
 ## Arena estendida só para cima: mesmos `position.x`/`end` da arena, topo
 ## em `arena.top - max_apex_lift(...)`. É o retângulo que o solver espelha
 ## (`GridLevelValidator._phase_wall_entry`) e onde a parede do topo é
-## construída. Laterais e base ficam nas bordas da `barrier_rect` (não
-## mais na arena): recebem o `gap` horizontal das `Barrier`.
+## construída. As laterais ficam nas bordas da `barrier_rect` (não
+## mais na arena): recebem o `gap` horizontal das `Barrier`. Embaixo é
+## ABERTO — sem parede na base: o tiro que cai sai da fase (descarte
+## abaixo da arena em `Bullet`), sem espelho no solver.
 static func sky_rect_for(bounds: Rect2, speed: float, power_max: float) -> Rect2:
 	var lift := max_apex_lift(speed, power_max)
 	return Rect2(bounds.position - Vector2(0.0, lift), bounds.size + Vector2(0.0, lift))
@@ -229,7 +233,8 @@ func build_boundary(world: Node2D, def: LevelDefinition) -> Node2D:
 	# Laterais afastadas da arena (barrier_rect): a face interna de cada
 	# torre fica BARRIER_FLOOR_GAP_CELLS células após o último Floor.
 	var arena := barrier_rect(def)
-	# Céu: só o topo sobe (laterais/base ficam nas bordas expandidas).
+	# Céu: só o topo sobe (laterais ficam nas bordas expandidas; embaixo
+	# é aberto — sem parede na base).
 	var sky := sky_rect_for(arena, def.base_shot_speed, def.power_max)
 	var half := BOUNDARY_THICKNESS * 0.5
 	# Laterais: duas TORRES de `Barrier` (componente próprio, sprite neon
@@ -252,25 +257,19 @@ func build_boundary(world: Node2D, def: LevelDefinition) -> Node2D:
 			barrier.add_to_group("level_spawned")
 			barrier.add_to_group(BOUNDARY_GROUP)
 			root.add_child(barrier)
-	var walls := [
-		# Topo: face interna no topo do céu (nenhum tiro válido alcança).
-		[Vector2(arena.get_center().x, sky.position.y - half),
-			Vector2(arena.size.x, BOUNDARY_THICKNESS)],
-		# Base: face interna na borda de baixo (rebote real).
-		[Vector2(arena.get_center().x, arena.end.y + half),
-			Vector2(arena.size.x, BOUNDARY_THICKNESS)],
-	]
-	for wall in walls:
-		var body := StaticBody2D.new()
-		body.physics_material_override = mat
-		body.position = wall[0]
-		body.add_to_group("level_spawned")
-		body.add_to_group(BOUNDARY_GROUP)
-		var shape := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = wall[1]
-		shape.shape = rect
-		body.add_child(shape)
-		root.add_child(body)
+	# Só o TOPO: face interna no topo do céu (nenhum tiro válido alcança).
+	# SEM parede na base — embaixo é aberto: o tiro que cai sai da fase
+	# e o descarte abaixo da arena (`Bullet` fora dos limites) o remove.
+	var top := StaticBody2D.new()
+	top.physics_material_override = mat
+	top.position = Vector2(arena.get_center().x, sky.position.y - half)
+	top.add_to_group("level_spawned")
+	top.add_to_group(BOUNDARY_GROUP)
+	var shape := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(arena.size.x, BOUNDARY_THICKNESS)
+	shape.shape = rect
+	top.add_child(shape)
+	root.add_child(top)
 	world.add_child(root)
 	return root

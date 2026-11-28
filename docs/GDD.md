@@ -19,8 +19,8 @@ Um jogo de puzzle e precisão em 2D onde o jogador controla um canhão futurista
 
 ```
 [ Análise da Fase ] ──> [ Ajuste de Mira/Força ] ──> [ Disparo ]
-        ▲                                                │
-        │                                                ▼
+		▲                                                │
+		│                                                ▼
 [ Tentar Novamente ] <── [ Derrota ] ◄── [ Checagem de Impacto ] ──► [ Vitória ] ──> [ Próxima Fase ]
 
 ```

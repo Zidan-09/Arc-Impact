@@ -331,12 +331,27 @@ func shoot() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_cull_fallen_bullets()
 	if not _awaiting_end or won or game_over:
 		return
 	_end_timer += delta
 	var bullets := get_tree().get_nodes_in_group("bullets")
 	if bullets.is_empty() or _end_timer >= END_DELAY:
 		_defeat()
+
+
+## Base aberta (sem parede embaixo): o tiro que cai abaixo da arena
+## saiu da fase e é descartado aqui — sem ele, a bala cairia para
+## sempre e o turno nunca terminaria. Roda todo tick (não só no fim
+## do turno) para nenhum projétil perdido sobreviver à fase.
+func _cull_fallen_bullets() -> void:
+	if current_def == null or _loading:
+		return
+	var kill_y := LevelBuilder.barrier_rect(current_def).end.y + 300.0
+	for node in get_tree().get_nodes_in_group("bullets"):
+		if node is Node2D and (node as Node2D).global_position.y > kill_y:
+			if node.has_method("del_bullet"):
+				node.call("del_bullet")
 
 
 func _on_target_hit(_body: Bullet) -> void:

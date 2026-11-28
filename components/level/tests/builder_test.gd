@@ -72,7 +72,8 @@ func _case_composition_build() -> int:
 	var first := await builder.build(world_a, def)
 	var second := await builder.build(world_b, def)
 	# 2 obstáculos + 1 alvo + 2 floors + 1 viga + 1 contorno = 7 filhos.
-	# O contorno (WorldBoundary/Node2D) carrega as 4 paredes StaticBody2D.
+	# O contorno (WorldBoundary/Node2D) carrega as torres laterais de
+	# `Barrier` + o topo invisível (sem parede na base — embaixo é aberto).
 	if world_a.get_child_count() != 7 or world_b.get_child_count() != 7:
 		return _fail("filhos: %d/%d (esperado 7/7)" % [world_a.get_child_count(), world_b.get_child_count()])
 	for i in 7:
@@ -81,11 +82,13 @@ func _case_composition_build() -> int:
 		if not node_a.is_in_group("level_spawned"):
 			return _fail("filho %d fora do grupo level_spawned" % i)
 		if node_a.name == "WorldBoundary" or node_b.name == "WorldBoundary":
-			# Contorno: 4 paredes físicas, sem pose comparável.
+			# Contorno: torres de Barrier + topo (sem base), sem pose comparável.
 			if node_a.name != node_b.name:
 				return _fail("layouts divergem no filho %d" % i)
-			if (node_a.get_child_count() != 4) or (node_b.get_child_count() != 4):
-				return _fail("contorno sem as 4 paredes no filho %d" % i)
+			if node_a.get_child_count() != node_b.get_child_count():
+				return _fail("contorno diverge no filho %d" % i)
+			if node_a.get_child_count() < 3:
+				return _fail("contorno sem laterais+topo no filho %d" % i)
 			continue
 		if node_a.position != node_b.position or node_a.scale != node_b.scale:
 			return _fail("layouts divergem no filho %d" % i)
@@ -145,11 +148,13 @@ func _case_legacy_ground() -> int:
 	return 0
 
 
-## Contorno do mundo: 4 paredes de metal invisíveis com laterais/base de
-## face interna alinhada a `world_bounds` (fallback: `play_bounds`), TOPO
-## elevado até o céu (`sky_rect`: limite do tiro com força máxima, onde
-## nenhum arco válido alcança), física de ricochete pleno e ciclo de vida
-## no grupo "level_spawned".
+## Contorno do mundo: laterais (`Barrier` visível) + topo invisível de
+## metal, SEM parede na base (embaixo é aberto — o tiro que cai sai da
+## fase e é descartado). Laterais de face interna alinhada a
+## `world_bounds` (fallback: `play_bounds`), TOPO elevado até o céu
+## (`sky_rect`: limite do tiro com força máxima, onde nenhum arco válido
+## alcança), física de ricochete pleno e ciclo de vida no grupo
+## "level_spawned".
 func _case_boundary() -> int:
 	var def := LevelDefinition.new()
 	def.world_bounds = Rect2(100, 50, 1280, 720)
@@ -168,8 +173,6 @@ func _case_boundary() -> int:
 		return _fail("contorno com nome '%s' (esperado WorldBoundary)" % root_node.name)
 	if not root_node.is_in_group("level_spawned") or not root_node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
 		return _fail("contorno fora dos grupos level_spawned/world_boundary")
-	if root_node.get_child_count() != 4:
-		return _fail("contorno com %d paredes (esperado 4)" % root_node.get_child_count())
 	var bounds := LevelBuilder.boundary_rect(def)
 	if not bounds.is_equal_approx(def.world_bounds):
 		return _fail("boundary_rect ignorou world_bounds: %s" % str(bounds))
@@ -182,9 +185,17 @@ func _case_boundary() -> int:
 	if not is_equal_approx(sky.position.x, bounds.position.x) or not is_equal_approx(sky.end.x, bounds.end.x):
 		return _fail("céu desalinhado na horizontal: %s" % str(sky))
 	var tops := 0
-	var sides := 0
-	var bases := 0
+	var barriers := 0
 	for body in root_node.get_children():
+		if body is Barrier:
+			# Torres laterais: física de metal por construção, hit no-op.
+			var barrier := body as Barrier
+			if barrier.physics_material_override == null:
+				return _fail("barreira lateral sem physics_material_override")
+			if barrier.physics_material_override.bounce != 1.0 or barrier.physics_material_override.friction != 0.0:
+				return _fail("barreira lateral sem física de metal")
+			barriers += 1
+			continue
 		if not (body is StaticBody2D):
 			return _fail("parede '%s' não é StaticBody2D" % body.name)
 		var solid := body as StaticBody2D
@@ -197,21 +208,14 @@ func _case_boundary() -> int:
 		var rect := _wall_rect(solid)
 		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			return _fail("parede sem shape retangular válido")
-		# Laterais/base: face interna na borda da arena. Topo: face
-		# interna no teto do céu (nenhum tiro válido alcança).
+		# Só o topo: face interna no teto do céu (nenhum tiro válido
+		# alcança). Embaixo é ABERTO — nenhuma parede na base.
 		if is_equal_approx(rect.end.y, sky.position.y):
 			tops += 1
-		elif is_equal_approx(rect.position.y, bounds.end.y):
-			bases += 1
-		elif is_equal_approx(rect.end.x, bounds.position.x) or is_equal_approx(rect.position.x, bounds.end.x):
-			sides += 1
-			# Laterais selam os cantos: sobem do topo do céu à base.
-			if not (rect.position.y <= sky.position.y and rect.end.y >= bounds.end.y):
-				return _fail("lateral sem selar o canto: %s" % str(rect))
 		else:
 			return _fail("parede %s fora do contorno %s / céu %s" % [str(rect), str(bounds), str(sky)])
-	if tops != 1 or bases != 1 or sides != 2:
-		return _fail("contorno sem topo/base/laterais (topo=%d base=%d laterais=%d)" % [tops, bases, sides])
+	if tops != 1 or barriers < 2:
+		return _fail("contorno sem topo/laterais (topo=%d barreiras=%d)" % [tops, barriers])
 	# Fallback: bounds degenerados usam play_bounds (mesmo critério da câmera).
 	var legacy := LevelDefinition.new()
 	legacy.world_bounds = Rect2.ZERO
