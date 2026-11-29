@@ -181,88 +181,11 @@ func floor_height_at(col: int) -> int:
 
 
 ## Linha (row) do topo do Floor numa coluna, ou -1 sem Floor.
-## É o PRIMEIRO Floor de cima para baixo (pode ser ilha).
 func floor_top_row_at(col: int) -> int:
 	for row in rows:
 		if get_cell(col, row) == Cell.FLOOR:
 			return row
 	return -1
-
-
-## Linha (row) do topo do Floor ANCORADO ao solo numa coluna, ou -1.
-## Varre de baixo para cima enquanto houver Floor contíguo à base:
-## ignora ilhas flutuantes acima (elas têm vão vazio entre si e o solo).
-## É a âncora correta para `_stack`/`_silhouette` (construção a partir do
-## chão) — `floor_top_row_at` retornaria a ilha, não o solo.
-func ground_top_row_at(col: int) -> int:
-	if col < 0 or col >= cols:
-		return -1
-	var row := rows - 1
-	if get_cell(col, row) != Cell.FLOOR:
-		return -1
-	while row >= 0 and get_cell(col, row) == Cell.FLOOR:
-		row -= 1
-	return row + 1
-
-
-## Conjunto das células de Floor conectadas à base (linha inferior) por
-## adjacência-4 através de Floor. A base é contínua por construção, então
-## tudo que é alcançável daqui é solo/relevo/suporte do canhão — o resto
-## (Floor não alcançado) é ilha flutuante.
-func grounded_floor() -> Dictionary:
-	var reached := {}
-	var queue: Array[Vector2i] = []
-	for col in cols:
-		if get_cell(col, rows - 1) == Cell.FLOOR:
-			var key := Vector2i(col, rows - 1)
-			if not reached.has(key):
-				reached[key] = true
-				queue.append(key)
-	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	while not queue.is_empty():
-		var cur: Vector2i = queue.pop_back()
-		for d in dirs:
-			var nxt: Vector2i = cur + d
-			if not in_bounds(nxt.x, nxt.y):
-				continue
-			if reached.has(nxt):
-				continue
-			if get_cell(nxt.x, nxt.y) == Cell.FLOOR:
-				reached[nxt] = true
-				queue.append(nxt)
-	return reached
-
-
-## Grupos de ilhas: componentes conexos (adjacência-4) de Floor NÃO
-## conectados à base. Cada grupo é um Array[Vector2i] (células da ilha).
-## Retorna [] quando não há Floor flutuante (fases sem ilhas).
-func island_groups() -> Array:
-	var grounded := grounded_floor()
-	var seen := {}
-	var groups: Array = []
-	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-	for row in rows:
-		for col in cols:
-			if get_cell(col, row) != Cell.FLOOR:
-				continue
-			var start := Vector2i(col, row)
-			if grounded.has(start) or seen.has(start):
-				continue
-			var group: Array[Vector2i] = []
-			var queue: Array[Vector2i] = [start]
-			seen[start] = true
-			while not queue.is_empty():
-				var cur: Vector2i = queue.pop_back()
-				group.append(cur)
-				for d in dirs:
-					var nxt: Vector2i = cur + d
-					if not in_bounds(nxt.x, nxt.y) or seen.has(nxt):
-						continue
-					if get_cell(nxt.x, nxt.y) == Cell.FLOOR and not grounded.has(nxt):
-						seen[nxt] = true
-						queue.append(nxt)
-			groups.append(group)
-	return groups
 
 
 ## Representação textual para debug: qual célula contém qual elemento.

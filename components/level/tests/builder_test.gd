@@ -218,7 +218,7 @@ func _case_boundary() -> int:
 		return _fail("contorno sem topo/laterais (topo=%d barreiras=%d)" % [tops, barriers])
 	# Fallback: bounds degenerados usam play_bounds (mesmo critério da câmera).
 	var legacy := LevelDefinition.new()
-	legacy.world_bounds = Rect2.ZERO
+	legacy.world_bounds = Rect2(0, 0, 0, 0)
 	legacy.play_bounds = Rect2(0, 0, 1280, 720)
 	if not LevelBuilder.boundary_rect(legacy).is_equal_approx(legacy.play_bounds):
 		return _fail("boundary_rect sem fallback para play_bounds")
@@ -233,7 +233,7 @@ func _wall_rect(body: StaticBody2D) -> Rect2:
 			if shape is RectangleShape2D:
 				var size: Vector2 = (shape as RectangleShape2D).size
 				return Rect2(body.global_position - size * 0.5, size)
-	return Rect2()
+	return Rect2(0, 0, 0, 0)
 
 
 func _fail(message: String) -> int:

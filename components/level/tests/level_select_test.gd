@@ -48,8 +48,8 @@ func _run() -> void:
 	SaveManager.reset_cache()
 
 	# Home -> Levels (o mesmo caminho do botão FASES da home).
-	ScreenNavigator.start_target = "home"
-	ScreenNavigator.start_level = 0
+	GAME_SCRIPT.requested_level = 0
+	GAME_SCRIPT.return_scene = HOME_SCENE
 	change_scene_to_file(LEVELS_SCENE)
 	var levels = await _wait_scene(LEVELS_SCENE, "tela Levels")
 	if levels != null:
@@ -133,8 +133,8 @@ func _check_levels_screen(levels) -> int:
 	if String(current_scene.scene_file_path) != path_antes:
 		printerr("  [levels] clique em fase bloqueada trocou de cena.")
 		local += 1
-	if ScreenNavigator.start_level != 0:
-		printerr("  [levels] clique bloqueado definiu start_level=%d." % ScreenNavigator.start_level)
+	if GAME_SCRIPT.requested_level != 0:
+		printerr("  [levels] clique bloqueado definiu requested_level=%d." % GAME_SCRIPT.requested_level)
 		local += 1
 	return local
 
@@ -167,11 +167,11 @@ func _check_select_and_play(levels) -> int:
 	if int(game.current_seed) != want_seed:
 		printerr("  [select] current_seed=%d, esperado %d." % [int(game.current_seed), want_seed])
 		local += 1
-	if ScreenNavigator.start_level != 0:
-		printerr("  [select] start_level não foi consumido (=%d)." % ScreenNavigator.start_level)
+	if GAME_SCRIPT.requested_level != 0:
+		printerr("  [select] requested_level não foi consumido (=%d)." % GAME_SCRIPT.requested_level)
 		local += 1
-	if ScreenNavigator.start_target != "game":
-		printerr("  [select] start_target='%s', esperado 'game'." % ScreenNavigator.start_target)
+	if String(GAME_SCRIPT.return_scene) != LEVELS_SCENE:
+		printerr("  [select] return_scene='%s', esperado Levels." % String(GAME_SCRIPT.return_scene))
 		local += 1
 	var gen: Dictionary = FAST_GEN.generate(want_seed, 3)
 	if bool(gen.get("fallback_used", true)):

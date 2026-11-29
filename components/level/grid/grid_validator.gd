@@ -14,7 +14,6 @@ const ERR_CANNON_FLOATING := "CANNON_FLOATING"
 const ERR_NO_TARGET := "NO_TARGET"
 const ERR_TARGET_ON_FLOOR := "TARGET_ON_FLOOR"
 const ERR_TARGET_TOO_CLOSE := "TARGET_TOO_CLOSE"
-const ERR_TARGET_CROWDED := "TARGET_CROWDED"
 const ERR_OBSTACLE_FLOATING := "OBSTACLE_FLOATING"
 const ERR_STRUCTURE_ISOLATED := "STRUCTURE_ISOLATED"
 const ERR_TRIVIAL := "TRIVIAL"
@@ -147,20 +146,6 @@ static func _check_target(grid: GridState, errors: Array[String]) -> void:
 	if c.x >= 0 and abs(c.x - t.x) + abs(c.y - t.y) < GridState.to_cells(MIN_CANNON_TARGET_CELLS):
 		# Distância de Manhattan mínima canhão↔alvo.
 		errors.append(ERR_TARGET_TOO_CLOSE)
-	# Contorno do alvo: 1 célula de distância de QUALQUER coisa. O alvo
-	# precisa respirar — obstáculo/viga encostada vira parede inalcançável
-	# (a bala não passa pela fresta) ou teto que mata o arco de chegada.
-	# Nota: o suporte do alvo (tower/float) ancora EMBAIXO, fora do anel.
-	for dy in [-1, 0, 1]:
-		for dx in [-1, 0, 1]:
-			if dx == 0 and dy == 0:
-				continue
-			var v := grid.get_cell(t.x + dx, t.y + dy)
-			if v == GridState.Cell.EMPTY or v == -1:
-				continue
-			if GridState.is_obstacle(v) or v == GridState.Cell.STRUCTURE:
-				errors.append(ERR_TARGET_CROWDED)
-				return
 
 
 static func _connected_to_floor(grid: GridState) -> Dictionary:
@@ -191,14 +176,6 @@ static func _connected_to_floor(grid: GridState) -> Dictionary:
 
 
 static func _check_connectivity(grid: GridState, errors: Array[String]) -> void:
-	# REGRA ÚNICA para todos os arquétipos (inclui o `float`): todo
-	# obstáculo/structure precisa alcançar algum Floor por adjacência-4
-	# através de Floor/obstáculo/structure. O Floor pode ser o solo OU
-	# uma ilha flutuante — ilha é corpo próprio de Floor, então a BFS a
-	# partir de TODOS os Floors já cobre os dois casos sem exceção.
-	# Ilha pura (só Floor, sem nada em cima) passa livre: não há peça
-	# para validar. Peça "visualmente próxima" da plataforma mas sem
-	# encostar NÃO passa (sem contato não entra no `reached`).
 	var reached := GridLevelValidator._connected_to_floor(grid)
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	for row in grid.rows:
@@ -259,27 +236,6 @@ static func _check_challenge(grid: GridState, errors: Array[String]) -> void:
 				return
 		&"tower":
 			if total < GridState.to_cells(3):
-				errors.append(ERR_TRIVIAL)
-				return
-		&"float":
-			# Ilhas de Floor: exige 2+ ilhas flutuantes reais (grupos de
-			# Floor desconectados da base) com tamanho legível, e desafio
-			# de verdade em cima/entre elas (obstáculos apoiados ou viga
-			# ligando). Ilha pura conta como composição — mas a fase não
-			# pode ser só plataforma vazia: pede construção ou travessia.
-			var islands := grid.island_groups()
-			if islands.size() < 2:
-				errors.append(ERR_TRIVIAL)
-				return
-			var solid := 0
-			for group in islands:
-				if (group as Array).size() >= GridState.to_cells(2):
-					solid += 1
-			if solid < 2:
-				errors.append(ERR_TRIVIAL)
-				return
-			var struct := grid.count(GridState.Cell.STRUCTURE)
-			if total < GridState.to_cells(2) and struct < GridState.to_cells(2):
 				errors.append(ERR_TRIVIAL)
 				return
 		&"mixed":
