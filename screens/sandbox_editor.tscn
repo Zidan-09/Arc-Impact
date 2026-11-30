@@ -14,6 +14,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+# IGNORE como na Game: o clique na grade chega ao _unhandled_input.
+# Com STOP (padrão), o root consome o botão do mouse e a pintura falha.
+mouse_filter = 2
 script = ExtResource("1_editor")
 
 [node name="BackgroundLayer" type="CanvasLayer" parent="."]
