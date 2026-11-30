@@ -46,9 +46,8 @@ func _draw() -> void:
 				var tsize := tex.get_size()
 				if tsize.x > 0.0 and tsize.y > 0.0:
 					var s := minf(r.size.x / tsize.x, r.size.y / tsize.y)
-					var dsize := tsize * s
-					draw_set_transform(r.get_center(), 0.0, Vector2.ONE)
-					draw_texture(tex, -dsize * 0.5, Color(1, 1, 1, 1))
+					draw_set_transform(r.get_center(), 0.0, Vector2(s, s))
+					draw_texture(tex, -tsize * 0.5, Color(1, 1, 1, 1))
 					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 				else:
 					var c: Color = COLS.get(v, COLS[0])
