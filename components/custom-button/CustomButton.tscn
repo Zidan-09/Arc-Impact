@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/custom.png" id="1_custom"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/active_custom.png" id="2_custom"]
+[ext_resource type="Script" path="res://components/custom-button/custom_button.gd" id="3_custom"]
+
+[node name="Custom" type="TextureButton"]
+custom_minimum_size = Vector2(220, 92)
+layout_mode = 1
+texture_normal = ExtResource("1_custom")
+texture_pressed = ExtResource("2_custom")
+ignore_texture_size = true
+stretch_mode = 5
+tooltip_text = "Fases personalizadas"
+script = ExtResource("3_custom")

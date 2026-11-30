@@ -22,3 +22,11 @@ func set_ammo(total: int, left: int) -> void:
 
 func set_level(level_number: int) -> void:
 	level_label.text = "Fase: %d" % level_number
+
+
+## Título customizado do modo Sandbox (PLAN §5.4). Não altera `set_level(int)`.
+func set_custom_title(title: String) -> void:
+	var t := title.strip_edges()
+	if t.is_empty():
+		t = "Personalizada"
+	level_label.text = "Fase: %s" % t

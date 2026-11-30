@@ -37,6 +37,17 @@ static var requested_level := 0
 ## jogo pela tela Levels volte para ela, preservando a navegação.
 static var return_scene := "res://screens/home.tscn"
 
+## Modo Sandbox (PLAN §5.3/§9): quando ativo e `sandbox_def != null`, o
+## jogo monta a def customizada direto, sem chamar o gerador procedural,
+## e a vitória nunca escreve no save. Branch isolado — o caminho
+## procedural cai no `else` idêntico ao atual.
+static var sandbox_mode := false
+static var sandbox_def: LevelDefinition = null
+static var sandbox_name := ""
+static var sandbox_return_scene := "res://screens/sandbox_editor.tscn"
+## Id da fase sandbox em teste (o editor restaura o rascunho dela).
+static var sandbox_editor_id := ""
+
 @onready var world_area: Control = $WorldArea
 @onready var world: Node2D = $WorldArea/World
 @onready var level_node: Node2D = $WorldArea/World/Level
@@ -118,6 +129,9 @@ func _ready() -> void:
 			requested_level, int(progress["level"]), int(progress["seed"])
 		)
 		requested_level = 0
+	if sandbox_mode and sandbox_def != null:
+		_load_sandbox_def()
+		return
 	load_level(current_seed, level_number)
 
 
@@ -180,6 +194,56 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 		return
 	if bool(result.get("fallback_used", false)):
 		push_warning("Game: fallback usado (%s)." % str(result.get("log")))
+	await _mount_def(def, new_level_number, false)
+	if not is_inside_tree():
+		return
+	if load_state == LoadState.FAILED:
+		return
+
+
+## Execução Sandbox: monta `sandbox_def` direto, sem gerador procedural.
+## Chamada uma vez no `_ready` quando o modo está ativo; o retry recarrega
+## a mesma def via `_reload_sandbox()`.
+func _load_sandbox_def() -> void:
+	if _loading:
+		return
+	_loading = true
+	_is_paused = false
+	# A Game-sandbox nasce coberta como a procedural (mesmo véu).
+	load_state = LoadState.COVERING
+	_veil_show_instant()
+	get_tree().paused = false
+	game_over = true
+	won = false
+	_awaiting_end = false
+	_end_timer = 0.0
+	_touch_points.clear()
+	_has_touch_centroid = false
+	_last_pinch_distance = 0.0
+	_dragging_angle = false
+	_panning = false
+	ammo_total = 0
+	ammo_left = 0
+	current_def = null
+	current_target = null
+	victory_popup.visible = false
+	fire_button.reset_cooldown()
+	await get_tree().process_frame
+	if not is_inside_tree():
+		_loading = false
+		return
+	var def: LevelDefinition = sandbox_def
+	if def == null:
+		push_error("Game: modo sandbox sem def (sandbox_def nula).")
+		await _fail_load()
+		return
+	await _mount_def(def, 0, true)
+
+
+## Monta uma def já resolvida (procedural ou sandbox): build + pose +
+## câmera + prewarm + HUD + revelação. Extração sem mudança de ordem —
+## o caminho procedural chama com `is_sandbox=false`, idêntico ao antes.
+func _mount_def(def: LevelDefinition, new_level_number: int, is_sandbox: bool) -> void:
 	load_state = LoadState.BUILDING
 	var built := await builder.build(level_node, def)
 	if not is_inside_tree():
@@ -214,7 +278,13 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	await BulletTrail.prewarm(level_node, muzzle_origin)
 	if not is_inside_tree():
 		return
-	hud.set_level(level_number)
+	if is_sandbox:
+		if not sandbox_name.strip_edges().is_empty():
+			hud.set_custom_title(sandbox_name)
+		else:
+			hud.set_custom_title("Personalizada")
+	else:
+		hud.set_level(level_number)
 	hud.set_ammo(ammo_total, ammo_left)
 	# Revelação: SÓ começa depois que tudo acima concluiu. O fade é só
 	# a animação de saída — nenhum timer artificial segura a partida;
@@ -360,6 +430,11 @@ func _on_target_hit(_body: Bullet) -> void:
 	won = true
 	game_over = true
 	_awaiting_end = false
+	if sandbox_mode and sandbox_def != null:
+		# Sandbox NUNCA escreve no save (PLAN §3/§15): vitória de teste
+		# não avança campanha, não aparece no mapa.
+		victory_popup.show_sandbox_popup(0, ammo_left)
+		return
 	# Persiste imediatamente na vitória (antes de qualquer transição):
 	# fechar o jogo aqui não pode perder o avanço. Vitória numa fase
 	# antiga (replay pela tela Levels) vira no-op: o SaveManager nunca
@@ -381,15 +456,77 @@ func _on_power_changed(value: float) -> void:
 func _on_popup_home() -> void:
 	_is_paused = false
 	get_tree().paused = false
+	# Sandbox volta ao editor (PLAN §4/§5.3), não à home procedural.
+	if _leave_sandbox():
+		return
 	# Retorno à tela de origem (home ou Levels, guardado em `return_scene`).
 	# Nada aqui escreve no save: o progresso permanece intacto.
 	get_tree().change_scene_to_file(return_scene)
 
 
+## Limpa o estado sandbox e devolve true quando é para navegar ao editor.
+## Usado pelos botões Home/Levels do popup durante o teste.
+func _leave_sandbox() -> bool:
+	if not (sandbox_mode and sandbox_def != null):
+		return false
+	if not sandbox_editor_id.is_empty():
+		SandboxEditorState.editing_id = sandbox_editor_id
+	var back := sandbox_return_scene
+	sandbox_mode = false
+	sandbox_def = null
+	sandbox_name = ""
+	sandbox_editor_id = ""
+	get_tree().change_scene_to_file(back)
+	return true
+
+
 func _on_popup_retry() -> void:
 	_is_paused = false
 	get_tree().paused = false
+	if sandbox_mode and sandbox_def != null:
+		_reload_sandbox()
+		return
 	load_level(current_seed, level_number)
+
+
+## Retry no teste sandbox: recarrega a MESMA def (sem regenerar).
+func _reload_sandbox() -> void:
+	if _loading:
+		return
+	_loading = true
+	_is_paused = false
+	get_tree().paused = false
+	game_over = true
+	won = false
+	_awaiting_end = false
+	_end_timer = 0.0
+	_touch_points.clear()
+	_has_touch_centroid = false
+	_last_pinch_distance = 0.0
+	_dragging_angle = false
+	_panning = false
+	ammo_total = 0
+	ammo_left = 0
+	current_def = null
+	current_target = null
+	victory_popup.visible = false
+	fire_button.reset_cooldown()
+	if load_state == LoadState.READY or load_state == LoadState.FAILED:
+		load_state = LoadState.COVERING
+		await _veil_fade_to(1.0, VEIL_COVER_TIME)
+		if not is_inside_tree():
+			return
+	else:
+		_veil_show_instant()
+	_clear_transient_elements()
+	var sound_manager := ImpactSoundManager.current
+	if sound_manager != null:
+		sound_manager.stop_all()
+	load_state = LoadState.GENERATING
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await _mount_def(sandbox_def, 0, true)
 
 
 ## Botão "Fases" do popup de pausa: abre o mapa de progressão. Só troca
@@ -399,12 +536,18 @@ func _on_popup_retry() -> void:
 func _on_popup_levels() -> void:
 	_is_paused = false
 	get_tree().paused = false
+	# Sandbox: o botão "Fases" do pause volta ao editor (PLAN §4).
+	if _leave_sandbox():
+		return
 	get_tree().change_scene_to_file(LEVELS_SCENE)
 
 
 func _on_popup_next() -> void:
 	if _is_paused:
 		resume_game()
+		return
+	if sandbox_mode:
+		# Sem "Próxima" no teste (popup já oculta o botão; guarda extra).
 		return
 	# Redundância intencional: a vitória já salvou, mas a transição
 	# garante o progresso mesmo que o sinal de vitória tenha sido

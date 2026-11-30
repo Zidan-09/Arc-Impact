@@ -1,0 +1,456 @@
+extends Control
+## Editor de fases Sandbox (Etapa 6, docs/PLAN.md §4/§5.2).
+## Grade interativa sobre GridState + paleta lateral 200px.
+## Sem física, sem Nodes de jogo — só `SandboxGridView` (draw_rect).
+## Salva no `CustomLevelStore` (autosave com debounce + botão Salvar);
+## Testar valida hard e entrega a def pronta à Game em modo sandbox.
+
+const GAME_SCRIPT := preload("res://screens/game.gd")
+
+const GAME_SCENE := "res://screens/game.tscn"
+const EDITOR_SCENE := "res://screens/sandbox_editor.tscn"
+const AUTOSAVE_DELAY := 0.6
+
+@onready var grid_view: Node2D = $WorldArea/World/GridView
+@onready var game_camera: GameCamera = $WorldArea/World/GameCamera
+@onready var world_hit_area: Control = $UILayer/WorldHitArea
+@onready var name_edit: LineEdit = $Header/NameEdit
+@onready var status_label: Label = $UILayer/PaletteArea/VBox/Status
+@onready var test_button: Button = $UILayer/PaletteArea/VBox/TestButton
+@onready var hint: Label = $Hint
+@onready var seed_dialog: AcceptDialog = $SeedDialog
+@onready var seed_edit: TextEdit = $SeedDialog/VBox/SeedEdit
+@onready var seed_hint: Label = $SeedDialog/VBox/SeedHint
+@onready var seed_copy: Button = $SeedDialog/VBox/CopyButton
+@onready var tool_bar: Container = $UILayer/PaletteArea/VBox/Tools
+@onready var ammo_bar: Container = $UILayer/PaletteArea/VBox/AmmoRow
+
+var _lv: CustomLevel = null
+var _grid: GridState = null
+var _tool: int = GridState.Cell.FLOOR
+var _painting := false
+var _panning := false
+var _touch_points: Dictionary = {}
+var _has_touch_centroid := false
+var _last_touch_centroid := Vector2.ZERO
+var _last_pinch_distance := 0.0
+var _dirty := false
+var _save_timer := 0.0
+var _hint_timer := 0.0
+var _tool_buttons: Dictionary = {}
+var _ammo_buttons: Dictionary = {}
+
+
+func _ready() -> void:
+	game_camera.set_view_area(world_hit_area)
+	_load_level()
+	_build_tool_buttons()
+	_build_ammo_buttons()
+	name_edit.text_changed.connect(_on_name_changed)
+	test_button.pressed.connect(_on_test_pressed)
+	$UILayer/PaletteArea/VBox/SaveButton.pressed.connect(_on_save_pressed)
+	$UILayer/PaletteArea/VBox/ExportButton.pressed.connect(_on_export_pressed)
+	$UILayer/PaletteArea/VBox/FillBaseButton.pressed.connect(_on_fill_base)
+	$Header/Back/Home.pressed.connect(_on_back_pressed)
+	seed_copy.pressed.connect(_on_seed_copy)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
+	_refresh_all()
+
+
+func _load_level() -> void:
+	_lv = CustomLevelStore.get_level(SandboxEditorState.editing_id)
+	if _lv == null:
+		var all := CustomLevelStore.list_levels()
+		if all.is_empty():
+			_lv = CustomLevel.create_named("Minha fase 1", 3)
+			CustomLevelStore.save_level(_lv)
+		else:
+			_lv = all[0]
+		SandboxEditorState.editing_id = _lv.id
+	_grid = _lv.to_grid()
+	# Rascunho em memória do teste (sem autosave antes do Testar): a grade
+	# volta exatamente como estava editada.
+	if SandboxEditorState.has_draft(_lv.id):
+		var d := SandboxEditorState.draft_cells
+		if d.size() == _lv.cols * _lv.rows:
+			_grid.cells = d.duplicate()
+		_lv.cells = d.duplicate()
+		_lv.name = SandboxEditorState.draft_name
+		_lv.ammo = SandboxEditorState.draft_ammo
+	grid_view.set_grid(_grid)
+	name_edit.text = _lv.name
+	game_camera.set_bounds(_grid.phase_bounds())
+	game_camera.reset_view()
+
+
+func _build_tool_buttons() -> void:
+	var specs: Array = [
+		["Borracha", GridState.Cell.EMPTY],
+		["Canhão", GridState.Cell.CANNON],
+		["Alvo", GridState.Cell.TARGET],
+		["Floor", GridState.Cell.FLOOR],
+		["Vidro", GridState.Cell.GLASS],
+		["Pedra", GridState.Cell.STONE],
+		["Metal", GridState.Cell.METAL],
+		["Viga", GridState.Cell.STRUCTURE],
+	]
+	for spec in specs:
+		var b := Button.new()
+		b.text = String(spec[0])
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		var cell := int(spec[1])
+		b.pressed.connect(_on_tool_chosen.bind(cell))
+		tool_bar.add_child(b)
+		_tool_buttons[cell] = b
+	_update_tool_highlight()
+
+
+func _build_ammo_buttons() -> void:
+	for i in range(CustomLevel.MIN_AMMO, CustomLevel.MAX_AMMO + 1):
+		var b := Button.new()
+		b.text = str(i)
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(44, 36)
+		b.pressed.connect(_on_ammo_chosen.bind(i))
+		ammo_bar.add_child(b)
+		_ammo_buttons[i] = b
+	_update_ammo_highlight()
+
+
+func _on_tool_chosen(cell: int) -> void:
+	_tool = cell
+	_update_tool_highlight()
+	InterfaceSoundManager.pluck()
+
+
+func _on_ammo_chosen(value: int) -> void:
+	_lv.ammo = clampi(value, CustomLevel.MIN_AMMO, CustomLevel.MAX_AMMO)
+	_update_ammo_highlight()
+	_mark_dirty()
+	_revalidate()
+
+
+func _update_tool_highlight() -> void:
+	for cell in _tool_buttons:
+		(_tool_buttons[cell] as Button).button_pressed = (int(cell) == _tool)
+
+
+func _update_ammo_highlight() -> void:
+	for value in _ammo_buttons:
+		(_ammo_buttons[value] as Button).button_pressed = (int(value) == _lv.ammo)
+
+
+func _refresh_all() -> void:
+	_update_tool_highlight()
+	_update_ammo_highlight()
+	grid_view.queue_redraw()
+	_revalidate()
+
+
+func _revalidate() -> void:
+	var res: Dictionary = SandboxValidator.validate(_grid, _lv.ammo)
+	var ok := bool(res.get("ok", false))
+	var hard: Array = res.get("hard", [])
+	if ok:
+		status_label.text = "Pronta para testar"
+		status_label.add_theme_color_override("font_color", Color(0.13, 0.83, 0.93))
+	else:
+		status_label.text = String(res.get("message", "Fase inválida"))
+		status_label.add_theme_color_override("font_color", Color(0.96, 0.62, 0.04))
+	var soft: Array = res.get("soft", [])
+	if ok and not soft.is_empty():
+		status_label.text += " (%d aviso(s))" % soft.size()
+	test_button.disabled = not ok
+
+
+func _mark_dirty() -> void:
+	_lv.cells = _grid.cells.duplicate()
+	_dirty = true
+	_save_timer = AUTOSAVE_DELAY
+
+
+func _process(delta: float) -> void:
+	if _dirty:
+		_save_timer -= delta
+		if _save_timer <= 0.0:
+			_flush_save()
+	if _hint_timer > 0.0:
+		_hint_timer -= delta
+		var fade: Color = hint.modulate
+		fade.a = clampf(_hint_timer / 0.4, 0.0, 1.0)
+		hint.modulate = fade
+		if _hint_timer <= 0.0:
+			hint.visible = false
+
+
+func _flush_save() -> void:
+	if not _dirty or _lv == null:
+		return
+	_dirty = false
+	_lv.touch()
+	CustomLevelStore.save_level(_lv)
+
+
+func _paint_at(screen_pos: Vector2) -> void:
+	var world: Vector2 = game_camera.screen_to_world(screen_pos)
+	var local: Vector2 = grid_view.to_local(world)
+	var col := floori(local.x / GridState.CELL_SIZE)
+	var row := floori(local.y / GridState.CELL_SIZE)
+	if not _grid.in_bounds(col, row):
+		return
+	grid_view.set_hover(Vector2i(col, row))
+	_apply_tool(col, row)
+
+
+func _apply_tool(col: int, row: int) -> void:
+	if _tool == GridState.Cell.CANNON or _tool == GridState.Cell.TARGET:
+		# Peças únicas: pintar remove a anterior (reposiciona) — invariante count==1.
+		var prev := _grid.find_first(_tool)
+		if prev.x >= 0 and (prev.x != col or prev.y != row):
+			_grid.set_cell(prev.x, prev.y, GridState.Cell.EMPTY)
+		_grid.set_cell(col, row, _tool)
+	else:
+		_grid.set_cell(col, row, _tool)
+	InterfaceSoundManager.pluck()
+	_mark_dirty()
+	grid_view.queue_redraw()
+	_revalidate()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if seed_dialog.visible:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and _press_in_world(mb.position):
+				_painting = true
+				_panning = false
+				_paint_at(mb.position)
+				get_viewport().set_input_as_handled()
+			elif not mb.pressed:
+				_painting = false
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			game_camera.zoom_step_in()
+			get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			game_camera.zoom_step_out()
+			get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if mb.pressed and _press_in_world(mb.position):
+				if mb.double_click:
+					game_camera.reset_view()
+				else:
+					_panning = true
+					_painting = false
+				get_viewport().set_input_as_handled()
+			elif not mb.pressed:
+				_panning = false
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _panning:
+			game_camera.pan_by(-mm.relative)
+		elif _painting:
+			_paint_at(mm.position)
+		else:
+			_hover_at(mm.position)
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.index == 0:
+			if st.pressed:
+				_touch_points[st.index] = st.position
+				if _press_in_world(st.position):
+					_painting = true
+					_paint_at(st.position)
+			else:
+				_touch_points.erase(st.index)
+				_painting = false
+				if _touch_points.size() < 2:
+					_has_touch_centroid = false
+		else:
+			if st.pressed:
+				_touch_points[st.index] = st.position
+				_painting = false
+				_begin_touch_camera()
+			else:
+				_touch_points.erase(st.index)
+				if _touch_points.size() < 2:
+					_has_touch_centroid = false
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if _touch_points.has(sd.index) and _touch_points.size() >= 2:
+			_touch_points[sd.index] = sd.position
+			_update_touch_camera()
+		elif sd.index == 0 and _painting:
+			_paint_at(sd.position)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R:
+			game_camera.reset_view()
+
+
+func _hover_at(screen_pos: Vector2) -> void:
+	var world: Vector2 = game_camera.screen_to_world(screen_pos)
+	var local: Vector2 = grid_view.to_local(world)
+	var col := floori(local.x / GridState.CELL_SIZE)
+	var row := floori(local.y / GridState.CELL_SIZE)
+	if _grid.in_bounds(col, row):
+		grid_view.set_hover(Vector2i(col, row))
+	else:
+		grid_view.set_hover(Vector2i(-1, -1))
+
+
+func _press_in_world(viewport_pos: Vector2) -> bool:
+	var local: Vector2 = world_hit_area.get_global_transform_with_canvas().affine_inverse() * viewport_pos
+	return Rect2(Vector2.ZERO, world_hit_area.size).has_point(local)
+
+
+func _begin_touch_camera() -> void:
+	if _touch_points.size() < 2:
+		return
+	_last_touch_centroid = _touch_centroid()
+	_has_touch_centroid = true
+	_last_pinch_distance = _touch_span()
+
+
+func _touch_centroid() -> Vector2:
+	var sum := Vector2.ZERO
+	for key in _touch_points:
+		sum += _touch_points[key] as Vector2
+	return sum / float(maxi(_touch_points.size(), 1))
+
+
+func _update_touch_camera() -> void:
+	if _touch_points.size() < 2:
+		return
+	var centroid := _touch_centroid()
+	if _has_touch_centroid:
+		game_camera.pan_by(-(centroid - _last_touch_centroid))
+	_last_touch_centroid = centroid
+	_has_touch_centroid = true
+	var span := _touch_span()
+	if _last_pinch_distance > 0.0 and span > 0.0:
+		game_camera.zoom_by_factor_at_screen_point(span / _last_pinch_distance, centroid)
+	_last_pinch_distance = span
+
+
+func _touch_span() -> float:
+	var keys := _touch_points.keys()
+	if keys.size() < 2:
+		return 0.0
+	return (_touch_points[keys[0]] as Vector2).distance_to(_touch_points[keys[1]] as Vector2)
+
+
+func _on_name_changed(new_text: String) -> void:
+	if _lv == null:
+		return
+	_lv.name = new_text
+	_mark_dirty()
+
+
+func _on_save_pressed() -> void:
+	InterfaceSoundManager.select_sound()
+	_lv.name = _sanitize_name(name_edit.text)
+	name_edit.text = _lv.name
+	_flush_save()
+	_lv.touch()
+	CustomLevelStore.save_level(_lv)
+	_show_hint("Fase salva")
+
+
+func _sanitize_name(raw: String) -> String:
+	var s := raw.strip_edges()
+	if s.is_empty():
+		return "Minha fase 1"
+	return s.left(CustomLevel.MAX_NAME_LEN)
+
+
+func _on_fill_base() -> void:
+	InterfaceSoundManager.select_sound()
+	for col in _grid.cols:
+		_grid.set_cell(col, _grid.rows - 1, GridState.Cell.FLOOR)
+	_mark_dirty()
+	grid_view.queue_redraw()
+	_revalidate()
+	_show_hint("Base preenchida")
+
+
+func _on_test_pressed() -> void:
+	var res: Dictionary = SandboxValidator.validate(_grid, _lv.ammo)
+	if not bool(res.get("ok", false)):
+		InterfaceSoundManager.pluck()
+		_show_hint(String(res.get("message", "Fase inválida")))
+		return
+	_flush_save()
+	_lv.name = _sanitize_name(name_edit.text)
+	_lv.touch()
+	CustomLevelStore.save_level(_lv)
+	InterfaceSoundManager.select_sound()
+	# Captura o rascunho ANTES da troca: no retorno, o editor restaura a
+	# grade exatamente como estava (mesmo sem autosave).
+	SandboxEditorState.set_draft(_grid.cells, _lv.name, _lv.ammo)
+	SandboxEditorState.editing_id = _lv.id
+	SandboxEditorState.return_scene = "res://screens/custom_levels.tscn"
+	GAME_SCRIPT.sandbox_mode = true
+	GAME_SCRIPT.sandbox_def = _lv.to_level_definition()
+	GAME_SCRIPT.sandbox_name = _lv.name
+	GAME_SCRIPT.sandbox_return_scene = EDITOR_SCENE
+	GAME_SCRIPT.sandbox_editor_id = _lv.id
+	get_tree().change_scene_to_file(GAME_SCENE)
+
+
+func _on_export_pressed() -> void:
+	InterfaceSoundManager.select_sound()
+	_flush_save()
+	var seed := CustomSeedCodec.encode(_lv)
+	_lv.seed_cache = seed
+	_lv.touch()
+	CustomLevelStore.save_level(_lv)
+	seed_edit.text = seed
+	seed_hint.text = "%d caracteres · offline, sem servidor" % seed.length()
+	seed_dialog.popup_centered()
+
+
+func _on_seed_copy() -> void:
+	DisplayServer.clipboard_set(seed_edit.text)
+	seed_hint.text = "Copiada! (%d caracteres)" % seed_edit.text.length()
+
+
+func _on_back_pressed() -> void:
+	InterfaceSoundManager.pluck()
+	_flush_save()
+	_lv.name = _sanitize_name(name_edit.text)
+	_lv.touch()
+	CustomLevelStore.save_level(_lv)
+	var back := SandboxEditorState.return_scene
+	if back.is_empty():
+		back = "res://screens/custom_levels.tscn"
+	get_tree().change_scene_to_file(back)
+
+
+func _on_viewport_size_changed() -> void:
+	if is_instance_valid(game_camera):
+		game_camera.refresh()
+
+
+func _show_hint(text: String) -> void:
+	hint.text = text
+	hint.visible = true
+	hint.modulate = Color.WHITE
+	_hint_timer = 1.6
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_painting = false
+		elif (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE) and not event.pressed:
+			_panning = false
+	elif event is InputEventScreenTouch:
+		if not event.pressed:
+			_touch_points.erase(event.index)
+			if _touch_points.size() < 2:
+				_has_touch_centroid = false
+			if event.index == 0:
+				_painting = false

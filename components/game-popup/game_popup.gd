@@ -39,7 +39,17 @@ func _set_actions(show_retry: bool, show_levels: bool) -> void:
 
 
 func show_popup(score: int, ammo: int, has_next_level: bool = true) -> void:
-	title_label.text = "VITÓRIA"
+	show_victory(score, ammo, has_next_level, false)
+
+
+func show_sandbox_popup(score: int, ammo: int) -> void:
+	show_victory(score, ammo, false, true)
+
+
+## Vitória com variante sandbox ("VITÓRIA (TESTE)", sem botão Próxima).
+## Defaults preservam o comportamento procedural.
+func show_victory(score: int, ammo: int, has_next_level: bool = true, is_sandbox: bool = false) -> void:
+	title_label.text = "VITÓRIA (TESTE)" if is_sandbox else "VITÓRIA"
 	title_label.add_theme_color_override("font_color", Color(0.133, 0.827, 0.933))
 	title_label.add_theme_color_override("font_shadow_color", Color(0.851, 0.275, 0.937, 0.9))
 	subtitle_label.text = "Alvo atingido!"

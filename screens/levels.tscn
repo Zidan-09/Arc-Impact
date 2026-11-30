@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://components/level-map/LevelMap.tscn" id="3_map"]
 [ext_resource type="Texture2D" uid="uid://bwc6xl7wswm5i" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="4_home"]
 [ext_resource type="Texture2D" uid="uid://du6g32oa56xkt" path="res://assets/sprite/buttons/game-popup/active_home.png" id="5_home_active"]
+[ext_resource type="PackedScene" path="res://components/custom-button/CustomButton.tscn" id="6_custom"]
 
 [node name="Levels" type="Control"]
 layout_mode = 3
@@ -130,3 +131,25 @@ theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="CustomEntry" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -110.0
+offset_right = -18.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="Custom" parent="CustomEntry" instance=ExtResource("6_custom")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2

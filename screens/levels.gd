@@ -12,6 +12,7 @@ const GAME_SCRIPT := preload("res://screens/game.gd")
 const GAME_SCENE := "res://screens/game.tscn"
 const HOME_SCENE := "res://screens/home.tscn"
 const LEVELS_SCENE := "res://screens/levels.tscn"
+const CUSTOM_LIST_SCENE := "res://screens/custom_levels.tscn"
 ## Duração do aviso de fase bloqueada (s) e início do fade.
 const HINT_DURATION := 1.6
 const HINT_FADE := 0.4
@@ -19,6 +20,7 @@ const HINT_FADE := 0.4
 @onready var map: LevelMap = $MapArea/LevelMap
 @onready var subtitle: Label = $Header/Subtitle
 @onready var back_button: TextureButton = $Header/Back/Home
+@onready var custom_button: TextureButton = $CustomEntry/Custom
 @onready var hint: Label = $Hint
 
 var _hint_timer: float = 0.0
@@ -26,6 +28,7 @@ var _hint_timer: float = 0.0
 
 func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
+	custom_button.pressed.connect(_on_custom_pressed)
 	map.level_selected.connect(_on_level_selected)
 	map.blocked_selected.connect(_on_blocked_selected)
 	var progress: Dictionary = SaveManager.load_progress()
@@ -61,6 +64,13 @@ func _on_level_selected(level: int) -> void:
 func _on_blocked_selected(level: int) -> void:
 	InterfaceSoundManager.select_sound()
 	_show_hint("Fase %d bloqueada" % level)
+
+
+## Entrada discreta do Sandbox (PLAN §4): abre a lista de fases
+## personalizadas. Só navegação — nenhuma escrita no save.
+func _on_custom_pressed() -> void:
+	InterfaceSoundManager.select_sound()
+	get_tree().change_scene_to_file(CUSTOM_LIST_SCENE)
 
 
 func _show_hint(text: String) -> void:
