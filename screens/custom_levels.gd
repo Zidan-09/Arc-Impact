@@ -29,6 +29,8 @@ const HINT_FADE := 0.4
 
 var _hint_timer: float = 0.0
 var _levels: Array = []
+var _delete_armed := {}
+var _delete_arm_time := {}
 
 
 func _ready() -> void:
@@ -135,12 +137,26 @@ func _on_edit(level_id: String) -> void:
 
 
 func _on_test(level_id: String) -> void:
-	# Testar da lista abre o editor (mantém o rascunho/grade) e o jogador
-	# confirma com o botão TESTAR do editor (fluxo único edição⇄teste).
+	# Testar direto da lista: valida hard e entra na Game-sandbox sem
+	# passar pelo editor (PLAN §4). Grade intacta no store/editor.
+	var lv := _find(level_id)
+	if lv == null:
+		return
+	var res: Dictionary = SandboxValidator.validate(lv.to_grid(), lv.ammo)
+	if not bool(res.get("ok", false)):
+		InterfaceSoundManager.pluck()
+		_show_hint(String(res.get("message", "Fase inválida")))
+		return
 	InterfaceSoundManager.select_sound()
 	SandboxEditorState.editing_id = level_id
 	SandboxEditorState.return_scene = "res://screens/custom_levels.tscn"
-	get_tree().change_scene_to_file(EDITOR_SCENE)
+	SandboxEditorState.set_draft(lv.cells, lv.name, lv.ammo)
+	GAME_SCRIPT.sandbox_mode = true
+	GAME_SCRIPT.sandbox_def = lv.to_level_definition()
+	GAME_SCRIPT.sandbox_name = lv.name
+	GAME_SCRIPT.sandbox_return_scene = EDITOR_SCENE
+	GAME_SCRIPT.sandbox_editor_id = level_id
+	get_tree().change_scene_to_file(GAME_SCENE)
 
 
 func _on_seed(level_id: String) -> void:
@@ -175,18 +191,41 @@ func _on_import_confirm() -> void:
 		import_hint.text = String(res.get("error", "seed inválida"))
 		return
 	var lv: CustomLevel = res["level"]
+	# Seed válida mas composição inválida não entra no store (PLAN §7.4/§13.4).
+	var vres: Dictionary = SandboxValidator.validate(lv.to_grid(), lv.ammo)
+	if not bool(vres.get("ok", false)):
+		InterfaceSoundManager.pluck()
+		import_hint.text = "Seed válida, mas a fase é inválida: %s" % String(vres.get("message", "regras duras"))
+		return
 	lv.name = "Importada %d" % (_levels.size() + 1)
-	CustomLevelStore.save_level(lv)
+	if not CustomLevelStore.save_level(lv):
+		InterfaceSoundManager.pluck()
+		import_hint.text = "Limite de fases atingido (%d)" % CustomLevel.MAX_LEVELS
+		return
 	import_dialog.hide()
 	_refresh()
-	_show_hint("Fase importada: %s" % lv.name)
+	if String(res.get("note", "")) == "dims":
+		_show_hint("Fase importada: %s (%dx%d)" % [lv.name, lv.cols, lv.rows])
+	else:
+		_show_hint("Fase importada: %s" % lv.name)
 
 
 func _on_delete(level_id: String) -> void:
-	InterfaceSoundManager.pluck()
-	CustomLevelStore.delete_level(level_id)
-	_refresh()
-	_show_hint("Fase excluída")
+	# Exclusão com confirmação em 2 toques (PLAN §8): o 1º arma por 4 s,
+	# o 2º exclui de verdade. Sem popup novo, sem asset novo.
+	var now := Time.get_ticks_msec()
+	if bool(_delete_armed.get(level_id, false)) and now - int(_delete_arm_time.get(level_id, 0)) < 4000:
+		_delete_armed.erase(level_id)
+		_delete_arm_time.erase(level_id)
+		InterfaceSoundManager.pluck()
+		CustomLevelStore.delete_level(level_id)
+		_refresh()
+		_show_hint("Fase excluída")
+	else:
+		_delete_armed[level_id] = true
+		_delete_arm_time[level_id] = now
+		InterfaceSoundManager.pluck()
+		_show_hint("Toque em X de novo para excluir")
 
 
 func _show_hint(text: String) -> void:

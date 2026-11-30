@@ -68,11 +68,13 @@ func show_defeat_popup(score: int, ammo: int) -> void:
 	visible = true
 
 
-func show_pause_popup(score: int, ammo: int) -> void:
+func show_pause_popup(score: int, ammo: int, is_sandbox: bool = false) -> void:
 	title_label.text = "PAUSE"
 	title_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	title_label.add_theme_color_override("font_shadow_color", Color(0.851, 0.275, 0.937, 0.9))
-	subtitle_label.text = "Jogo pausado"
+	subtitle_label.text = "Teste pausado" if is_sandbox else "Jogo pausado"
+	if is_instance_valid(levels_button):
+		levels_button.tooltip_text = "Voltar ao editor" if is_sandbox else "Ir para a tela de fases"
 	setup(score, ammo, true)
 	# No pause o retry dá lugar ao botão de fases.
 	_set_actions(false, true)

@@ -569,7 +569,7 @@ func _on_pause_pressed() -> void:
 		return
 	_is_paused = true
 	get_tree().paused = true
-	victory_popup.show_pause_popup(0, ammo_left)
+	victory_popup.show_pause_popup(0, ammo_left, sandbox_mode and sandbox_def != null)
 
 
 func resume_game() -> void:

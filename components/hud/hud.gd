@@ -4,6 +4,7 @@ signal pause_pressed
 
 @onready var level_label: Label = $Info/Column/Level
 @onready var ammo_label: Label = $Info/Column/Ammo
+@onready var score_label: Label = $Info/Column/Score
 @onready var pause_button: TextureButton = $Pause
 
 
@@ -22,11 +23,16 @@ func set_ammo(total: int, left: int) -> void:
 
 func set_level(level_number: int) -> void:
 	level_label.text = "Fase: %d" % level_number
+	if is_instance_valid(score_label):
+		score_label.visible = true
 
 
 ## Título customizado do modo Sandbox (PLAN §5.4). Não altera `set_level(int)`.
+## Esconde o Score ("Pontos: 0" irrelevante no teste, PLAN §9).
 func set_custom_title(title: String) -> void:
 	var t := title.strip_edges()
 	if t.is_empty():
 		t = "Personalizada"
 	level_label.text = "Fase: %s" % t
+	if is_instance_valid(score_label):
+		score_label.visible = false

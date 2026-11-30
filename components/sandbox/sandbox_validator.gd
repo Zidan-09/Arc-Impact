@@ -24,10 +24,10 @@ const HARD_MESSAGES := {
 	"TARGET_TOO_CLOSE": "Alvo perto demais do canhão",
 	"NO_FLOOR": "Sem Floor",
 	"FLOOR_GAP": "Base do Floor com buraco",
-	"FLOOR_FLAT": "Floor sem relevo",
 }
 
 const SOFT_MESSAGES := {
+	"FLOOR_FLAT": "Floor sem relevo (fase plana)",
 	"OBSTACLE_FLOATING": "Peça flutuando (sem conexão com o Floor)",
 	"STRUCTURE_ISOLATED": "Viga isolada",
 	"TRIVIAL": "Fase pode estar fácil demais",
