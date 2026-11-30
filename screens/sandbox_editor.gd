@@ -15,15 +15,15 @@ const AUTOSAVE_DELAY := 0.6
 @onready var game_camera: GameCamera = $WorldArea/World/GameCamera
 @onready var world_hit_area: Control = $UILayer/WorldHitArea
 @onready var name_edit: LineEdit = $Header/NameEdit
-@onready var status_label: Label = $UILayer/PaletteArea/VBox/Status
-@onready var test_button: Button = $UILayer/PaletteArea/VBox/TestButton
+@onready var status_label: Label = $UILayer/PaletteArea/PaletteMargin/VBox/Status
+@onready var test_button: Button = $UILayer/PaletteArea/PaletteMargin/VBox/TestButton
 @onready var hint: Label = $Hint
 @onready var seed_dialog: AcceptDialog = $SeedDialog
 @onready var seed_edit: TextEdit = $SeedDialog/VBox/SeedEdit
 @onready var seed_hint: Label = $SeedDialog/VBox/SeedHint
 @onready var seed_copy: Button = $SeedDialog/VBox/CopyButton
-@onready var tool_bar: Container = $UILayer/PaletteArea/VBox/Tools
-@onready var ammo_bar: Container = $UILayer/PaletteArea/VBox/AmmoRow
+@onready var tool_bar: Container = $UILayer/PaletteArea/PaletteMargin/VBox/ToolScroll/Tools
+@onready var ammo_bar: Container = $UILayer/PaletteArea/PaletteMargin/VBox/AmmoRow
 
 var _lv: CustomLevel = null
 var _grid: GridState = null
@@ -42,19 +42,32 @@ var _ammo_buttons: Dictionary = {}
 
 
 func _ready() -> void:
-	game_camera.set_view_area(world_hit_area)
+	_defer_layout()
 	_load_level()
 	_build_tool_buttons()
 	_build_ammo_buttons()
 	name_edit.text_changed.connect(_on_name_changed)
 	test_button.pressed.connect(_on_test_pressed)
-	$UILayer/PaletteArea/VBox/SaveButton.pressed.connect(_on_save_pressed)
-	$UILayer/PaletteArea/VBox/ExportButton.pressed.connect(_on_export_pressed)
-	$UILayer/PaletteArea/VBox/FillBaseButton.pressed.connect(_on_fill_base)
+	$UILayer/PaletteArea/PaletteMargin/VBox/SaveButton.pressed.connect(_on_save_pressed)
+	$UILayer/PaletteArea/PaletteMargin/VBox/ExportButton.pressed.connect(_on_export_pressed)
+	$UILayer/PaletteArea/PaletteMargin/VBox/FillBaseButton.pressed.connect(_on_fill_base)
 	$Header/Back/Home.pressed.connect(_on_back_pressed)
 	seed_copy.pressed.connect(_on_seed_copy)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_refresh_all()
+	call_deferred("_fit_camera_to_world")
+
+
+func _defer_layout() -> void:
+	# Garante que WorldHitArea/PaletteArea tenham tamanho real antes de
+	# enquadrar a câmera: sem isso view_rect() volta à viewport cheia e
+	# a fase nasce deslocada/escondida atrás da paleta.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(game_camera):
+		game_camera.set_view_area(world_hit_area)
+		game_camera.refresh()
+		_fit_camera_to_world()
 
 
 func _load_level() -> void:
@@ -79,30 +92,47 @@ func _load_level() -> void:
 		_lv.ammo = SandboxEditorState.draft_ammo
 	grid_view.set_grid(_grid)
 	name_edit.text = _lv.name
+	game_camera.set_view_area(world_hit_area)
 	game_camera.set_bounds(_grid.phase_bounds())
-	game_camera.reset_view()
+	_fit_camera_to_world()
+
+
+func _fit_camera_to_world() -> void:
+	if not is_instance_valid(game_camera) or _grid == null:
+		return
+	game_camera.set_view_area(world_hit_area)
+	game_camera.set_bounds(_grid.phase_bounds())
+	# Enquadra a fase INTEIRA na área jogável (viewport menos header e
+	# paleta): sem isso reset_view() usa zoom 1.0 e a grade de 1664x1024
+	# nasce maior que a área visível — impossível ver/selecionar tudo.
+	var want := game_camera.fit_to_bounds()
+	game_camera.zoom_to_fit(world_hit_area.get_global_rect().size, want)
+	# Recentraliza após o layout real (view_rect muda no 1º frame).
+	call_deferred("_recenter_camera")
+
+
+func _recenter_camera() -> void:
+	if is_instance_valid(game_camera):
+		game_camera.refresh()
 
 
 func _build_tool_buttons() -> void:
-	var specs: Array = [
-		["Borracha", GridState.Cell.EMPTY],
-		["Canhão", GridState.Cell.CANNON],
-		["Alvo", GridState.Cell.TARGET],
-		["Floor", GridState.Cell.FLOOR],
-		["Vidro", GridState.Cell.GLASS],
-		["Pedra", GridState.Cell.STONE],
-		["Metal", GridState.Cell.METAL],
-		["Viga", GridState.Cell.STRUCTURE],
+	var cells: Array = [
+		GridState.Cell.EMPTY,
+		GridState.Cell.CANNON,
+		GridState.Cell.TARGET,
+		GridState.Cell.FLOOR,
+		GridState.Cell.GLASS,
+		GridState.Cell.STONE,
+		GridState.Cell.METAL,
+		GridState.Cell.STRUCTURE,
 	]
-	for spec in specs:
-		var b := Button.new()
-		b.text = String(spec[0])
-		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
-		var cell := int(spec[1])
-		b.pressed.connect(_on_tool_chosen.bind(cell))
+	for cell in cells:
+		var b := SandboxToolButton.new()
 		tool_bar.add_child(b)
-		_tool_buttons[cell] = b
+		b.setup(int(cell))
+		b.chosen.connect(_on_tool_chosen)
+		_tool_buttons[int(cell)] = b
 	_update_tool_highlight()
 
 
@@ -134,7 +164,7 @@ func _on_ammo_chosen(value: int) -> void:
 
 func _update_tool_highlight() -> void:
 	for cell in _tool_buttons:
-		(_tool_buttons[cell] as Button).button_pressed = (int(cell) == _tool)
+		(_tool_buttons[cell] as SandboxToolButton).set_selected(int(cell) == _tool)
 
 
 func _update_ammo_highlight() -> void:
@@ -432,6 +462,7 @@ func _on_back_pressed() -> void:
 func _on_viewport_size_changed() -> void:
 	if is_instance_valid(game_camera):
 		game_camera.refresh()
+		_fit_camera_to_world()
 
 
 func _show_hint(text: String) -> void:

@@ -111,6 +111,19 @@ func fit_to_bounds() -> float:
 	return clampf(fit_zoom_raw(), ZOOM_MIN, ZOOM_MAX)
 
 
+## Aplica um zoom de enquadramento vindo de fora (ex.: editor Sandbox):
+## ancora no centro da área visível para a fase inteira aparecer já no
+## primeiro frame, independente da resolução da janela.
+func zoom_to_fit(view_size: Vector2, want: float) -> void:
+	_has_anchor = false
+	_target_zoom = clampf(want, zoom_min_effective(), ZOOM_MAX)
+	zoom = Vector2(_target_zoom, _target_zoom)
+	if view_size.x > 0.0 and view_size.y > 0.0:
+		_anchor_screen = view_rect().get_center()
+		_has_anchor = true
+	apply_bounds_clamp()
+
+
 ## Fit sem clamp: base do zoom mínimo dinâmico. Usa a área visível do
 ## mundo (viewport menos controles) — é ali que a fase precisa caber.
 func fit_zoom_raw() -> float:

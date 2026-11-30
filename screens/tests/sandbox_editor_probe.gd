@@ -25,8 +25,8 @@ func _run() -> void:
 		else:
 			printerr("  [editor] GridView ausente")
 			failures += 1
-		if inst.has_node("UILayer/PaletteArea/VBox/TestButton"):
-			print("  [inst] TestButton presente, disabled=%s" % str(inst.get_node("UILayer/PaletteArea/VBox/TestButton").disabled))
+		if inst.has_node("UILayer/PaletteArea/PaletteMargin/VBox/TestButton"):
+			print("  [inst] TestButton presente, disabled=%s" % str(inst.get_node("UILayer/PaletteArea/PaletteMargin/VBox/TestButton").disabled))
 		else:
 			printerr("  [editor] TestButton ausente")
 			failures += 1
@@ -45,7 +45,7 @@ func _run() -> void:
 			await process_frame
 		if current_scene != null and String(current_scene.scene_file_path) == "res://screens/sandbox_editor.tscn":
 			print("  [nav] nova -> editor ok")
-			var tb = current_scene.get_node_or_null("UILayer/PaletteArea/VBox/TestButton")
+			var tb = current_scene.get_node_or_null("UILayer/PaletteArea/PaletteMargin/VBox/TestButton")
 			print("  [nav] editor TestButton disabled=%s" % str(tb.disabled if tb != null else "NULO"))
 		else:
 			printerr("  [nav] nova -> editor FALHOU (cena=%s)" % str(current_scene.scene_file_path if current_scene != null else "nula"))

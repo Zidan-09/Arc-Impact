@@ -39,12 +39,27 @@ func _draw() -> void:
 		for col in grid.cols:
 			var v := grid.get_cell(col, row)
 			var r := Rect2(Vector2(col, row) * cs, Vector2(cs, cs))
-			var c: Color = COLS.get(v, COLS[0])
-			if v == GridState.Cell.EMPTY:
-				draw_rect(r, c, true)
+			var tex: Texture2D = SandboxToolButton.texture_for(v)
+			if tex != null:
+				# Sprite real do elemento, preservando proporção: cabe
+				# na célula sem deformar (mesma regra da paleta).
+				var tsize := tex.get_size()
+				if tsize.x > 0.0 and tsize.y > 0.0:
+					var s := minf(r.size.x / tsize.x, r.size.y / tsize.y)
+					var dsize := tsize * s
+					draw_set_transform(r.get_center(), 0.0, Vector2.ONE)
+					draw_texture(tex, -dsize * 0.5, Color(1, 1, 1, 1))
+					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				else:
+					var c: Color = COLS.get(v, COLS[0])
+					draw_rect(r, c, true)
 			else:
-				draw_rect(r, c, true)
-				draw_rect(r, Color(0, 0, 0, 0.55), false, 2.0)
+				var c2: Color = COLS.get(v, COLS[0])
+				if v == GridState.Cell.EMPTY:
+					draw_rect(r, c2, true)
+				else:
+					draw_rect(r, c2, true)
+					draw_rect(r, Color(0, 0, 0, 0.55), false, 2.0)
 			# glyph simples (sem asset): letra no centro
 			var glyph := _glyph(v)
 			if not glyph.is_empty():
