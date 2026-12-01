@@ -14,10 +14,10 @@ const AUTOSAVE_DELAY := 0.6
 @onready var grid_view: Node2D = $WorldArea/World/GridView
 @onready var game_camera: GameCamera = $WorldArea/World/GameCamera
 @onready var world_hit_area: Control = $UILayer/WorldHitArea
-@onready var name_edit: LineEdit = $Header/NameEdit
+@onready var name_edit: LineEdit = $UILayer/Header/NameEdit
 @onready var status_label: Label = $UILayer/PaletteArea/PaletteMargin/VBox/Status
 @onready var test_button: Button = $UILayer/PaletteArea/PaletteMargin/VBox/TestButton
-@onready var hint: Label = $Hint
+@onready var hint: Label = $UILayer/Hint
 @onready var seed_dialog: AcceptDialog = $SeedDialog
 @onready var seed_edit: TextEdit = $SeedDialog/VBox/SeedEdit
 @onready var seed_hint: Label = $SeedDialog/VBox/SeedHint
@@ -51,7 +51,7 @@ func _ready() -> void:
 	$UILayer/PaletteArea/PaletteMargin/VBox/SaveButton.pressed.connect(_on_save_pressed)
 	$UILayer/PaletteArea/PaletteMargin/VBox/ExportButton.pressed.connect(_on_export_pressed)
 	$UILayer/PaletteArea/PaletteMargin/VBox/FillBaseButton.pressed.connect(_on_fill_base)
-	$Header/Back/Home.pressed.connect(_on_back_pressed)
+	$UILayer/Header/Back/Home.pressed.connect(_on_back_pressed)
 	seed_copy.pressed.connect(_on_seed_copy)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_refresh_all()
