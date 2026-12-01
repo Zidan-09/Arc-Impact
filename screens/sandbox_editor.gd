@@ -29,6 +29,7 @@ var _lv: CustomLevel = null
 var _grid: GridState = null
 var _tool: int = GridState.Cell.FLOOR
 var _painting := false
+var _paint_stroke_sound_played := false
 var _panning := false
 var _touch_points: Dictionary = {}
 var _has_touch_centroid := false
@@ -235,15 +236,27 @@ func _paint_at(screen_pos: Vector2) -> void:
 
 
 func _apply_tool(col: int, row: int) -> void:
+	var changed := false
 	if _tool == GridState.Cell.CANNON or _tool == GridState.Cell.TARGET:
 		# Peças únicas: pintar remove a anterior (reposiciona) — invariante count==1.
 		var prev := _grid.find_first(_tool)
 		if prev.x >= 0 and (prev.x != col or prev.y != row):
 			_grid.set_cell(prev.x, prev.y, GridState.Cell.EMPTY)
-		_grid.set_cell(col, row, _tool)
+			changed = true
+		if _grid.get_cell(col, row) != _tool:
+			_grid.set_cell(col, row, _tool)
+			changed = true
 	else:
-		_grid.set_cell(col, row, _tool)
-	InterfaceSoundManager.pluck()
+		if _grid.get_cell(col, row) != _tool:
+			_grid.set_cell(col, row, _tool)
+			changed = true
+	if not changed:
+		return
+	# Um traço (clique ou arrasto) emite o som uma única vez: repetir o pluck
+	# por célula sobrepõe várias instâncias e soa como bug.
+	if not _paint_stroke_sound_played:
+		InterfaceSoundManager.pluck()
+		_paint_stroke_sound_played = true
 	_mark_dirty()
 	grid_view.queue_redraw()
 	_revalidate()
@@ -257,6 +270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and _press_in_world(mb.position):
 				_painting = true
+				_paint_stroke_sound_played = false
 				_panning = false
 				_paint_at(mb.position)
 				get_viewport().set_input_as_handled()
@@ -293,6 +307,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_points[st.index] = st.position
 				if _press_in_world(st.position):
 					_painting = true
+					_paint_stroke_sound_played = false
 					_paint_at(st.position)
 			else:
 				_touch_points.erase(st.index)
