@@ -59,30 +59,7 @@ func _draw() -> void:
 				else:
 					draw_rect(r, c2, true)
 					draw_rect(r, Color(0, 0, 0, 0.55), false, 2.0)
-			# glyph simples (sem asset): letra no centro
-			var glyph := _glyph(v)
-			if not glyph.is_empty():
-				draw_string(ThemeDB.fallback_font, r.get_center() + Vector2(-6, 6), glyph, HORIZONTAL_ALIGNMENT_CENTER, -1, 20, Color(0, 0, 0, 0.85))
 			draw_rect(r, Color(1, 1, 1, 0.07), false, 1.0)
 	if hover_cell.x >= 0 and grid.in_bounds(hover_cell.x, hover_cell.y):
 		var hr := Rect2(Vector2(hover_cell.x, hover_cell.y) * cs, Vector2(cs, cs))
 		draw_rect(hr, Color(0.13, 0.83, 0.93, 0.9), false, 3.0)
-
-
-func _glyph(v: int) -> String:
-	match v:
-		GridState.Cell.CANNON:
-			return "C"
-		GridState.Cell.TARGET:
-			return "T"
-		GridState.Cell.FLOOR:
-			return ""
-		GridState.Cell.GLASS:
-			return "g"
-		GridState.Cell.STONE:
-			return "s"
-		GridState.Cell.METAL:
-			return "m"
-		GridState.Cell.STRUCTURE:
-			return "+"
-	return ""
