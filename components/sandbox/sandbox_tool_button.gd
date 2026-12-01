@@ -22,9 +22,9 @@ static func texture_for(cell_value: int) -> Texture2D:
 	var path := ""
 	match cell_value:
 		GridState.Cell.CANNON:
-			path = "res://assets/sprite/cannon/base.png"
+			path = "res://assets/sprite/cannon/complete.png"
 		GridState.Cell.TARGET:
-			path = "res://assets/sprite/target/base.png"
+			path = "res://assets/sprite/target/complete.png"
 		GridState.Cell.FLOOR:
 			path = "res://assets/sprite/floor/floor.png"
 		GridState.Cell.GLASS:
