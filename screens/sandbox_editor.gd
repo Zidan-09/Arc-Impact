@@ -29,6 +29,7 @@ var _lv: CustomLevel = null
 var _grid: GridState = null
 var _tool: int = GridState.Cell.FLOOR
 var _painting := false
+var _paint_erasing := false
 var _paint_stroke_sound_played := false
 var _panning := false
 var _touch_points: Dictionary = {}
@@ -225,33 +226,58 @@ func _flush_save() -> void:
 
 
 func _paint_at(screen_pos: Vector2) -> void:
+	var cell := _cell_at(screen_pos)
+	if cell.x < 0:
+		return
+	grid_view.set_hover(cell)
+	_apply_tool(cell.x, cell.y)
+
+
+func _cell_at(screen_pos: Vector2) -> Vector2i:
 	var world: Vector2 = game_camera.screen_to_world(screen_pos)
 	var local: Vector2 = grid_view.to_local(world)
 	var col := floori(local.x / GridState.CELL_SIZE)
 	var row := floori(local.y / GridState.CELL_SIZE)
 	if not _grid.in_bounds(col, row):
-		return
-	grid_view.set_hover(Vector2i(col, row))
-	_apply_tool(col, row)
+		return Vector2i(-1, -1)
+	return Vector2i(col, row)
+
+
+func _begin_stroke_at(screen_pos: Vector2) -> void:
+	# O modo do traço é decidido na primeira célula: se ela já tem a
+	# ferramenta atual, o traço inteiro apaga; senão, o traço pinta.
+	_painting = true
+	_paint_stroke_sound_played = false
+	_paint_erasing = false
+	var cell := _cell_at(screen_pos)
+	if cell.x >= 0 and _tool != GridState.Cell.EMPTY:
+		_paint_erasing = _grid.get_cell(cell.x, cell.y) == _tool
+	_paint_at(screen_pos)
 
 
 func _apply_tool(col: int, row: int) -> void:
-	var changed := false
-	if _tool == GridState.Cell.CANNON or _tool == GridState.Cell.TARGET:
-		# Peças únicas: pintar remove a anterior (reposiciona) — invariante count==1.
-		var prev := _grid.find_first(_tool)
-		if prev.x >= 0 and (prev.x != col or prev.y != row):
-			_grid.set_cell(prev.x, prev.y, GridState.Cell.EMPTY)
-			changed = true
-		if _grid.get_cell(col, row) != _tool:
-			_grid.set_cell(col, row, _tool)
-			changed = true
+	# Alternância pintar/apagar com a mesma ferramenta: o traço decide o modo
+	# na primeira célula — célula vazia pinta, célula com a ferramenta atual
+	# apaga (arrastar segue apagando as iguais). Células com outro elemento
+	# são ignoradas; a Borracha limpa qualquer célula ocupada.
+	var current := _grid.get_cell(col, row)
+	if _tool == GridState.Cell.EMPTY:
+		if current == GridState.Cell.EMPTY:
+			return
+		_grid.set_cell(col, row, GridState.Cell.EMPTY)
+	elif _paint_erasing:
+		if current != _tool:
+			return
+		_grid.set_cell(col, row, GridState.Cell.EMPTY)
 	else:
-		if _grid.get_cell(col, row) != _tool:
-			_grid.set_cell(col, row, _tool)
-			changed = true
-	if not changed:
-		return
+		if current != GridState.Cell.EMPTY:
+			return
+		if _tool == GridState.Cell.CANNON or _tool == GridState.Cell.TARGET:
+			# Peças únicas: pintar remove a anterior (reposiciona) — invariante count==1.
+			var prev := _grid.find_first(_tool)
+			if prev.x >= 0 and (prev.x != col or prev.y != row):
+				_grid.set_cell(prev.x, prev.y, GridState.Cell.EMPTY)
+		_grid.set_cell(col, row, _tool)
 	# Um traço (clique ou arrasto) emite o som uma única vez: repetir o pluck
 	# por célula sobrepõe várias instâncias e soa como bug.
 	if not _paint_stroke_sound_played:
@@ -269,10 +295,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and _press_in_world(mb.position):
-				_painting = true
-				_paint_stroke_sound_played = false
 				_panning = false
-				_paint_at(mb.position)
+				_begin_stroke_at(mb.position)
 				get_viewport().set_input_as_handled()
 			elif not mb.pressed:
 				_painting = false
@@ -306,9 +330,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if st.pressed:
 				_touch_points[st.index] = st.position
 				if _press_in_world(st.position):
-					_painting = true
-					_paint_stroke_sound_played = false
-					_paint_at(st.position)
+					_begin_stroke_at(st.position)
 			else:
 				_touch_points.erase(st.index)
 				_painting = false
