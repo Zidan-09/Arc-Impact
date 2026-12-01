@@ -120,7 +120,6 @@ func _recenter_camera() -> void:
 
 func _build_tool_buttons() -> void:
 	var cells: Array = [
-		GridState.Cell.EMPTY,
 		GridState.Cell.CANNON,
 		GridState.Cell.TARGET,
 		GridState.Cell.FLOOR,
@@ -250,7 +249,7 @@ func _begin_stroke_at(screen_pos: Vector2) -> void:
 	_paint_stroke_sound_played = false
 	_paint_erasing = false
 	var cell := _cell_at(screen_pos)
-	if cell.x >= 0 and _tool != GridState.Cell.EMPTY:
+	if cell.x >= 0:
 		_paint_erasing = _grid.get_cell(cell.x, cell.y) == _tool
 	_paint_at(screen_pos)
 
@@ -259,13 +258,9 @@ func _apply_tool(col: int, row: int) -> void:
 	# Alternância pintar/apagar com a mesma ferramenta: o traço decide o modo
 	# na primeira célula — célula vazia pinta, célula com a ferramenta atual
 	# apaga (arrastar segue apagando as iguais). Células com outro elemento
-	# são ignoradas; a Borracha limpa qualquer célula ocupada.
+	# são ignoradas.
 	var current := _grid.get_cell(col, row)
-	if _tool == GridState.Cell.EMPTY:
-		if current == GridState.Cell.EMPTY:
-			return
-		_grid.set_cell(col, row, GridState.Cell.EMPTY)
-	elif _paint_erasing:
+	if _paint_erasing:
 		if current != _tool:
 			return
 		_grid.set_cell(col, row, GridState.Cell.EMPTY)

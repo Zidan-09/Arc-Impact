@@ -28,11 +28,13 @@ Ou, pela lista: **Editar** (abre o editor), **Testar** (joga direto),
 
 ## Editor
 
-- **Ferramentas** (coluna direita): Borracha, Canhão, Alvo, Floor,
+- **Ferramentas** (coluna direita): Canhão, Alvo, Floor,
   Vidro (1 hit), Pedra (2 hits), Metal (rebate, indestrutível), Viga
   (só visual, sem colisão — como no procedural).
-- **Toque/clique pinta** (arrastar pinta contínuo). Canhão e Alvo são
-  únicos: pintar move o existente. Borracha/substituir = pintar por cima.
+- **Toque/clique pinta** (arrastar pinta contínuo). Clicar numa célula que
+  já tem a ferramenta atual **apaga** (arrastar segue apagando as iguais);
+  célula com outro elemento é ignorada — sem substituição acidental.
+  Canhão e Alvo são únicos: pintar move o existente.
 - **Munição 1–4** (seletor na paleta). **Nome** editável no topo.
 - **PREENCHER BASE** refaz a linha de Floor da base.
 - Botão direito/meio (ou 2 dedos) = mover câmera; roda/pinça = zoom;

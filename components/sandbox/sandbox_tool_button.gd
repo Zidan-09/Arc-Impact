@@ -7,7 +7,7 @@ signal chosen(cell: int)
 
 const MIN_SIZE := Vector2(180, 68)
 
-var cell: int = GridState.Cell.EMPTY
+var cell: int = GridState.Cell.FLOOR
 var _icon: TextureRect = null
 var _name_label: Label = null
 var _normal_style: StyleBoxFlat = null
@@ -46,8 +46,6 @@ static func texture_for(cell_value: int) -> Texture2D:
 
 static func display_name(cell_value: int) -> String:
 	match cell_value:
-		GridState.Cell.EMPTY:
-			return "Borracha"
 		GridState.Cell.CANNON:
 			return "Canhão"
 		GridState.Cell.TARGET:
@@ -94,8 +92,6 @@ func setup(p_cell: int) -> void:
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.texture = SandboxToolButton.texture_for(cell)
-	if cell == GridState.Cell.EMPTY:
-		_draw_eraser_icon()
 	row.add_child(_icon)
 	_name_label = Label.new()
 	_name_label.text = SandboxToolButton.display_name(cell)
@@ -109,20 +105,6 @@ func setup(p_cell: int) -> void:
 
 func set_selected(selected: bool) -> void:
 	add_theme_stylebox_override("panel", _selected_style if selected else _normal_style)
-
-
-func _draw_eraser_icon() -> void:
-	# Borracha não tem sprite no jogo: "X" neon desenhado via Label
-	# sobre fundo transparente (sem asset genérico, sem deformação).
-	var x := Label.new()
-	x.text = "X"
-	x.add_theme_font_size_override("font_size", 30)
-	x.add_theme_color_override("font_color", Color(1.0, 0.45, 0.55, 1.0))
-	x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	x.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	x.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_icon.add_child(x)
 
 
 func _on_gui_input(event: InputEvent) -> void:
