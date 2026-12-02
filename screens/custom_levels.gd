@@ -124,6 +124,9 @@ func _on_new_pressed() -> void:
 	if not CustomLevelStore.save_level(lv):
 		_show_hint("Limite de fases atingido")
 		return
+	# Fase nova nasce vazia: descarta qualquer rascunho de outra fase, senão
+	# o editor restauraria a grade anterior por cima da nova.
+	SandboxEditorState.clear_draft()
 	SandboxEditorState.editing_id = lv.id
 	SandboxEditorState.return_scene = "res://screens/custom_levels.tscn"
 	get_tree().change_scene_to_file(EDITOR_SCENE)
@@ -131,6 +134,9 @@ func _on_new_pressed() -> void:
 
 func _on_edit(level_id: String) -> void:
 	InterfaceSoundManager.select_sound()
+	# Troca de fase: descarta rascunho de outra edição para não vazar a grade.
+	if SandboxEditorState.editing_id != level_id:
+		SandboxEditorState.clear_draft()
 	SandboxEditorState.editing_id = level_id
 	SandboxEditorState.return_scene = "res://screens/custom_levels.tscn"
 	get_tree().change_scene_to_file(EDITOR_SCENE)
