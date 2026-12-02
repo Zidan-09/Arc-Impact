@@ -1,0 +1,261 @@
+# AGENTS.md — Arc-Impact
+
+> Fonte central de contexto para agentes de IA. O código é a fonte da verdade; este arquivo evita redescoberta. Não transformar hipótese em regra.
+
+## 1. Identificação do projeto
+
+| Item | Valor |
+|---|---|
+| Nome | Arc Impact (`config/name="Arc Impact"`) |
+| Gênero | Puzzle physics 2D casual — canhão neon, ricochete, alvo lateral |
+| Engine | Godot 4.7 (Mobile renderer, `renderer/rendering_method="mobile"`) |
+| Linguagem | GDScript (tipagem estática onde há `class_name`) |
+| Cena principal | `res://screens/intro.tscn` (`uid://0qog4exrubh7`) → vai para `home.tscn` ao fim da animação |
+| Viewport | 1280×720, `stretch=canvas_items`, `aspect=expand` |
+| Plataforma | Android (`export_presets.cfg` preset `Arc-Impact` → `./Arc-Impact.apk`, `arm64-v8a`, pacote `com.arvenis.arcimpact`); PC/Web previstos no GDD mas sem preset ativo |
+| Física 3D | `Jolt Physics` (2D usa GodotPhysics2D padrão + CCD manual em `bullet.gd`) |
+
+Características: fases procedurais infinitas (grade discreta), 1–4 tiros/fase, 3 materiais (vidro/pedra/metal), alvo buraco-negro com captura magnética, editor Sandbox offline com seeds `ARC1`, persistência local `user://*.json`.
+
+Docs de design (leitura sob demanda, não re-ler sempre): `docs/GDD.md`, `docs/PRD.md`, `docs/Levels.md`, `docs/PLAN.md` (Sandbox), `docs/SANDBOX.md` (guia do jogador).
+
+## 2. Ambiente e ferramentas (NÃO PESQUISAR — usar direto)
+
+Windows. Godot em `C:\Users\zidan\Documents\Godot\`.
+
+| Executável | Uso |
+|---|---|
+| `C:\Users\zidan\Documents\Godot\godot.exe` | Abrir editor visualmente |
+| `C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe` | TODA automação: validação, headless, testes, export |
+
+Regras:
+
+- Nunca rodar `where godot`, `Get-Command`, nem busca recursiva no disco.
+- Nunca confundir os dois executáveis.
+- Se falhar, investigar o erro — não assumir que o caminho mudou.
+
+Comandos (executar na raiz `C:\Users\zidan\projects\Arc-Impact`):
+
+```powershell
+# Editor visual
+& "C:\Users\zidan\Documents\Godot\godot.exe" --path "."
+
+# Import / validação headless (sempre antes de concluir)
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --editor --quit
+
+# Rodar o jogo headless por N frames (smoke test)
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --quit-after 300
+
+# Rodar cena específica headless
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." res://screens/game.tscn --quit-after 300
+
+# Checagem de sintaxe de um script
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --check-only --script res://components/bullet/bullet.gd
+
+# Export Android (requer templates + keystore já configurados)
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --export-release "Arc-Impact" ./Arc-Impact.apk
+```
+
+## 3. Estrutura do projeto
+
+```
+screens/            Telas jogáveis (game, home, levels, settings, intro, custom_levels, sandbox_editor)
+screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
+components/         Sistemas reutilizáveis (um domínio por pasta: level/, bullet/, cannon/, obstacles/, target/, camera/, hud/, sandbox/, save/, settings/, ... )
+components/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som)
+assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
+guide/              Guide1.tscn, Guide2.tscn — REFERÊNCIA visual, nunca copiar/instanciar
+docs/               GDD, PRD, Levels, PLAN, SANDBOX
+.godot/             Cache do editor — não tocar
+_probe_*.gd         Sondas temporárias na raiz — ignorar, não deletar sem pedir, não referenciar em código novo
+```
+
+| Diretório | Responsabilidade |
+|---|---|
+| `screens/game.gd|tscn` | Orquestração da partida (único fluxo real; `cannon-controller/` é harness legado, não usar como referência) |
+| `components/level/` | Dados + geração: `LevelDefinition`, `GridState`, `GridLevelGenerator`, `FastLevelGenerator` (fachada), `LevelBuilder`, `GridValidator`, `DifficultyTable/Config`, `AmmoBalancer`, `MaterialRules` |
+| `components/sandbox/` | `CustomLevel`, `CustomLevelStore`, `CustomSeedCodec`, `SandboxValidator`, `SandboxEditorState`, `SandboxGridView`, `SandboxToolButton` |
+| `components/save/`, `components/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
+| `components/cannon/`, `bullet/`, `obstacles/`, `target/`, `floor/`, `structure/`, `barrier/` | Gameplay + física |
+| `components/camera/` | `GameCamera` (pan/zoom com limites dinâmicos) |
+| `components/hud/`, `game-popup/`, `fire-button/`, `power-slider/`, `trajectory-line/` | UI da partida |
+
+Autoloads (`project.godot` — não adicionar novos sem justificativa):
+
+| Nome | Script |
+|---|---|
+| `BackgroundMusic` | `res://components/background-music/background_music_manager.gd` |
+| `InterfaceSounds` | `res://components/interface-sound/interface_sound_manager.gd` |
+
+Singletons por cena (acessados via `.current`, nulos fora da cena): `ImpactSoundManager.current`, `ImpactTextManager.current`.
+
+## 4. Arquitetura e fluxo principal
+
+Pipeline de fase (dados puros → Nodes):
+
+```
+GridState (grade lógica) → GridLevelGenerator → LevelDefinition → LevelBuilder.build() → Nodes
+                                ↑ FastLevelGenerator (fachada que preserva API p/ game.gd)
+```
+
+- `GridState`: matriz `cols×rows` (`RESOLUTION=2`, `CELL_SIZE=64`, `BASE_CELL_SIZE=128`, área `1280×720`). Fonte única dimensional. `world_pos()`/`cell_of()` são os únicos conversores lógica↔física.
+- `LevelDefinition` (`GENERATOR_VERSION=3`): `seed, level_number, ammo, cannon_position/scale, angle_min/max, power_min/max, base_shot_speed=2000, play_bounds/world_bounds, target, obstacles, floors, structures, composition_tags`. `to_dict/from_dict` com compat v1.
+- `LevelBuilder`: só concretiza. Limpa grupo `level_spawned`, espera 1 `physics_frame`, instancia por `MaterialRules.scene_for()`. Retorna `cannon_position/scale` para `game.gd` aplicar.
+- `MaterialRules`: fonte única de materiais, cenas, tamanhos-base e `target_scale()`.
+
+Fluxo `screens/game.gd` (máquina `LoadState`):
+
+```
+COVERING (véu opaco) → GENERATING (FastLevelGenerator.generate) → BUILDING (builder.build)
+→ PREWARMING (BulletTrail.prewarm p/ compilar pipeline de luz) → REVEALING → READY → (FAILED em erro)
+```
+
+Pontos-chave:
+
+- `static requested_level` + `static return_scene`: estado de sessão que sobrevive à troca de cena. `levels.gd` define, `game.gd` consome e zera.
+- `static sandbox_mode/sandbox_def/sandbox_name/sandbox_return_scene/sandbox_editor_id`: branch isolado do Sandbox — pula o gerador, monta `sandbox_def` direto.
+- `TRANSIENT_GROUPS = ["bullets","bullet_trails","shards","impact_texts"]`: limpeza obrigatória antes de cada `build`.
+- Grupos de ciclo de vida: `level_spawned` (tudo da fase), `world_boundary` (contorno).
+- `_cull_fallen_bullets()`: bala abaixo de `barrier_rect().end.y + 300` é descartada (base aberta, sem parede embaixo).
+- Fim: vitória via `target_hit`; derrota quando `ammo==0` e sem balas por `END_DELAY=8s` (ou timeout).
+
+Comunicação: sinais (`target_hit`, `level_initialized`, `pause_pressed`, `home/retry/next/levels_pressed`), nunca chamada direta entre domínios distantes. `SettingsManager.angle_input/aim_delta_arc` é o único ponto que interpreta entrada de mira.
+
+## 5. Mecânicas e sistemas (só o que o código confirma)
+
+### 5.1 Canhão, mira, disparo
+
+| Item | Valor (código) |
+|---|---|
+| Ângulo | `-20°..83°` (`cannon.gd` exports; `LevelDefinition` espelha) |
+| Sensibilidade | `rotation_sensitivity=0.5` |
+| Força | `power_min=0.3`, `power_max=1.0` (`power_slider`); `base_shot_speed=2000` na def |
+| `MUZZLE_OFFSET` | `(360,-48)` fora das paredes do cano; `CANNON_SCALE=(0.32,0.32)`; `FOOT_DROP=400` |
+| Trajetória | `TrajectoryLine`: `preview_time=0.35`, `time_step=1/60`, `max_distance=400`, 7 pontos (só início do arco) |
+| Cooldown | `FireButton`: `COOLDOWN_DURATION=2.0s`, só inicia em disparo aceito; `reset_cooldown()` por fase |
+| Gesto | Botão esquerdo/toque arrasta mira; botão direito/meio ou 2 dedos = pan; roda/pinça/`+/-` = zoom; `R`/duplo-clique = reenquadrar; `WorldHitArea` (imune à câmera) define a área válida |
+
+Atenção: `cannon.tscn` tem `base_shot_speed=1000` legado; o valor efetivo da fase vem da `LevelDefinition` (2000) + solver. Não "corrigir" um sem medir o outro.
+
+### 5.2 Projétil (`bullet.gd`) — NÃO simplificar
+
+- `RigidBody2D`, `CircleShape2D r=57.717 × escala do canhão` (`apply_cannon_scale` duplica o shape por instância), `collision_layer=2, mask=3`.
+- CCD manual obrigatório (GodotPhysics2D medido como inerte aqui): `cast_motion` + sonda `_probe_solids` + raio `intersect_ray` com `collide_with_areas=true`, até `CCD_MAX_CONTACTS=3`/tick.
+- Roteador único `_route_hit()` com dedup `_notified_ids` + dedup por frame p/ texto/SFX. Vidro tem caminho próprio via `HitBox.body_entered → route_external_hit()`.
+- Shards (layer 8) e `Target` (sem shape) são ignorados pelo roteador — guarda intencional.
+
+### 5.3 Materiais (vale o código, não o PRD)
+
+| Kind (`ObstacleDefinition`) | HP | Comportamento real |
+|---|---|---|
+| `glass` (vidro, `Area2D HitBox` atravessável) | 1 | Destroi, `linear_velocity *= 0.85`, projétil atravessa; spawna shards (`call_deferred`) |
+| `stone` (pedra, `bounce=1.0/friction=0`) | 2 | 1º hit racha (rebote parcial do motor); 2º hit destrói, atravessa com `*=0.85`, reaplica velocidade após 2 `physics_frame` |
+| `metal` (metal, `bounce=1.0/friction=0`) | ∞ (`INF_HP=-1`) | `on_hit_completed = pass` — ricochete pleno do motor, sem atenuação em código |
+| `floor` | — | `bounce=0.7/friction=0` — ricochete parcial |
+| `Barrier`/topo (`world_boundary`) | — | `bounce=1.0/friction=0`, `hit()` no-op; feedback mapeado como `metal` |
+
+Divergências PRD RN-04 já resolvidas no código: pedra usa `0.85` (não 0.70); metal usa `1.0` (não 0.95). Não "alinhar ao PRD" sem ordem explícita.
+
+### 5.4 Alvo (`target.gd`)
+
+Sem `CollisionShape2D` (bala atravessa). Duas `Area2D` (mask só balas): `GravityArea` (r=305×escala, `PULL_RATE=30`, `MIN_PULL_SPEED=300` — entrar = captura garantida) curva `linear_velocity`; `AbsorptionArea` emite `target_hit` + `del_bullet()`. Anéis giram em `_process` (`SPIN_SPEED=1.0`).
+
+### 5.5 Geração procedural
+
+- Determinística: RNG `hash(seed, GENERATOR_VERSION, level)`; mesma `(seed, versão, fase)` = mesma fase.
+- `FastLevelGenerator.generate(seed, level)`: até `MAX_ATTEMPTS=30`, `TIME_BUDGET_MS=250`; retorna `{def, candidates, sims, ms, score, fallback_used, ultimate, log}`. Fallback `_ultimate_grid()` (barreira de vidro mínima) se tudo falhar.
+- Bandas (`DifficultyTable`): 1–3 (só vidro, tiro direto), 4–6 (vidro+pedra), 7–10 (+metal raro), 11–15 (metal bloqueia reta, ≥1 ricochete), 16–20/endgame (≥2 ricochetes). Fases >20 reusam a banda mais dura.
+- Munição (`AmmoBalancer`): `clamp(patamar + complexidade, 1, 4)` — complexidade = `(min_cost-1)` +1 se metal cruza a reta. Invariante: `ammo >= min_cost`.
+- Espacial (`GridValidator` + `docs/Levels.md`): canhão nas 4 colunas-base da esquerda apoiado no Floor com 2 células livres à frente; alvo à direita fora do Floor e longe (Manhattan ≥5 base); obstáculos/structures conectados ao Floor (BFS); Floor base contínuo; sem flutuantes.
+- Contorno (`LevelBuilder`): laterais `Barrier` visíveis afastadas `BARRIER_FLOOR_GAP_CELLS=5` células; topo invisível em `max_apex_lift = v²/2g + 366 + 500` (nenhum arco válido alcança); base aberta.
+
+### 5.6 Câmera, HUD, popup, áudio
+
+- `GameCamera`: filha de `World`; `set_bounds(world_bounds)`, `set_view_area(WorldHitArea)` (desconta coluna 200px da UI); zoom `0.5–2.0` com `zoom_min_effective` dinâmico (nunca mostra vazio); clamp estrito à fase.
+- HUD: `set_level(int)` / `set_custom_title(str)` (sandbox esconde Score); `set_ammo(total,left)`.
+- Popup: `show_victory`, `show_defeat_popup`, `show_pause_popup`, `show_sandbox_popup` ("VITÓRIA (TESTE)", sem Próxima). Pause: `get_tree().paused=true`, `PROCESS_MODE_ALWAYS`.
+- Áudio: música `Music` bus (`default_bus_layout.tres`), `VOLUME_DB=-6.0`, loop em runtime; SFX no Master; volumes via `SettingsManager` (`apply_audio`, `level_to_db_gain`).
+
+### 5.7 Persistência (3 arquivos separados — nunca misturar)
+
+| Arquivo | Dono | Conteúdo |
+|---|---|---|
+| `user://save.json` | `SaveManager` | `{version, level, seed}` — só avança, nunca regride; escrita atômica tmp+bak+rename; `seed_for_level = base_seed + (level-base_level)`; `reset_progress()` zera p/ fase 1 |
+| `user://settings.json` | `SettingsManager` | `{music_volume, sfx_volume 0..100, invert_y, control_type 0=vertical/1=horizontal/2=arco}` — sobrevive ao reset |
+| `user://custom_levels.json` | `CustomLevelStore` | `{version, levels:[...]}` — máx 50 fases; mesmo protocolo atômico |
+
+Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avança campanha nem aparece no mapa.
+
+### 5.8 Sandbox / níveis personalizados
+
+- Grade fixa MVP **26×16**; ferramentas: canhão/alvo (únicos — pintar move), floor, vidro, pedra, metal, viga/structure (só visual, sem colisão, igual ao procedural), borracha.
+- `SandboxValidator.validate(grid, ammo)`: hard bloqueia Testar (1 canhão zona esquerda + apoio + frente livre; 1 alvo fora do Floor e longe; base contínua); soft só avisa (flutuante, isolada, trivial, impossível).
+- `CustomLevel.to_level_definition()`: constrói def sem RNG (`level_number=0`, tags `[custom,sandbox]`, alvo rotação 0).
+- Seeds `ARC1.<base64url>.<crc>`: RLE de células + dims-base + ammo + checksum; `CustomSeedCodec.encode/decode`; limite 2048 chars; `decode` já valida hard.
+- Fluxo: `levels → custom_levels (lista) → sandbox_editor ⇄ game-sandbox`; retorno preserva rascunho (`SandboxEditorState` + autosave com debounce). Exclusão em 2 toques.
+
+## 6. Convenções de desenvolvimento
+
+- `class_name` em managers e dados (`Bullet`, `Cannon`, `Target`, `Obstacle`, `GridState`, `MaterialRules`, `SaveManager`, `SettingsManager`, `CustomLevel*`, `GameCamera`...). Telas (`game.gd`, `levels.gd`) sem `class_name`, referenciadas por `preload`.
+- Managers estáticos `RefCounted` (save/settings/geradores/validadores/codec): sem Nodes, sem RNG global (RNG com seed explícita), funções puras onde possível. Nenhuma outra parte lê os `.json` diretamente.
+- Comentários em PT-BR explicando "porquê" (física, workarounds Windows, CCD). Preservar esses comentários ao editar.
+- Cenas via `preload` em constantes (`TARGET_SCENE`, `FLOOR_SCENE`, `BARRIER_SCENE`...); `MaterialRules.scene_for/base_size` é a fonte única — não hard-codar paths/tamanhos fora dela.
+- `GridState.CELL_SIZE` / `cell_scale_for()` é a única fonte dimensional — nunca pixel fixo para elementos de fase.
+- Sinais para eventos (`target_hit`, `power_changed`, `level_selected`...); conectar no `_ready`, desconfiar de conexão duplicada.
+- Grupos: `bullets`, `bullet_trails`, `shards`, `impact_texts`, `level_spawned`, `world_boundary`. Novo transitório de fase deve entrar em `TRANSIENT_GROUPS`.
+- Física: prefira reproduzir resposta do motor (`_apply_solid_bounce`: restituição `max`, atrito geométrico) a inventar fórmula; não tocar `Bullet` (CCD + dedup + rota vidro) sem reproduzir o bug em probe primeiro.
+- Escala de `RigidBody2D`: sempre duplicar o shape por instância (recurso `.tscn` é compartilhado) — padrão `apply_cannon_scale` / `_fit_shard_*`.
+- `add_child` de corpo físico dentro de callback de física: snapshot + `call_deferred` (padrão shards).
+- Assets: regra inegociável — faltou sprite/ícone/som, **parar e pedir ao usuário**; sem placeholder silencioso.
+
+## 7. Testes e validação
+
+Probes existentes (não apagar): `components/*/tests/*_test.gd`, `components/*/tests/*_probe.gd`, `screens/tests/*.gd`, `_probe_*.gd` na raiz.
+
+Antes de concluir qualquer tarefa:
+
+1. `--headless --editor --quit` (import limpo, sem erros).
+2. `--check-only --script` nos arquivos alterados.
+3. Smoke headless da cena tocada (`--quit-after 300`).
+4. Se mexeu em geração/física/save: rodar probes do domínio (`grid_generator_test`, `builder_test`, `winnability_probe`, `material_rules_test`, `ammo_balance_test`, `save_manager_test`, probes de `bullet/tests/*`).
+5. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
+6. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
+
+## 8. Regras para agentes de IA (obrigatórias)
+
+1. Sempre ler o código existente antes de implementar; `docs/` é contexto, código é verdade.
+2. Não recriar o que já existe (`MaterialRules`, `GridState`, `LevelBuilder`, `SaveManager`, `SettingsManager`, `GameCamera`, popup/HUD).
+3. Não modificar sistemas fora do escopo solicitado.
+4. Não alterar mecânicas estabelecidas (tabela §5.3, CCD da bala, captura do alvo, bandas de dificuldade, `CELL_SIZE`, contorno da fase) sem autorização explícita.
+5. Preservar compatibilidade cena↔script↔recurso (groups, `class_name`, preloads, `from_dict` com defaults p/ saves antigos).
+6. Não substituir implementação existente por versão simplificada sem justificativa medida.
+7. Não adicionar dependências, autoloads, pacotes ou assets sem necessidade; faltou asset → parar e pedir.
+8. Não tocar em arquivos não relacionados à tarefa (especialmente `project.godot`, `export_presets.cfg`, `default_bus_layout.tres`, saves).
+9. Não mudar configurações globais (viewport, stretch, física, buses, layers) sem necessidade.
+10. Não declarar concluído sem as validações do §7.
+11. Investigar causa raiz (reproduzir em probe, medir) em vez de correção superficial — sobretudo em física/colisão/spawn/CCD.
+12. Não repetir pesquisas já documentadas aqui (paths da Godot, comandos, arquitetura, regras de material). Se este arquivo estiver desatualizado, atualize-o em vez de re-investigar toda vez.
+
+## 9. Decisões técnicas (não alterar casualmente)
+
+**Fatos (código):**
+
+- Cena inicial é `intro.tscn`, não `game.tscn`.
+- `base_shot_speed` efetivo = 2000 (def/solver); `cannon.tscn` 1000 é legado.
+- Vidro = `Area2D` atravessável; pedra/metal/floor = `StaticBody2D` com bounce; structure = só visual (sem colisão v1).
+- Alvo captura por área (fuga impossível por construção); corpo visual ≠ área de captura.
+- Save só avança; replay de fase antiga é no-op; `seed = base_seed + (level - base_level)`.
+- `settings.json` separado e imune ao reset de progresso.
+- Sandbox: `level_number=0`, sem escrita em save, sem botão Próxima, grade 26×16, alvo rotação 0, máx 50 fases.
+
+**Convenções:**
+
+- `GridState`/`MaterialRules` como fontes únicas; `FastLevelGenerator` como fachada estável p/ `game.gd`.
+- Particionamento hard/soft no `SandboxValidator`; `decode` de seed valida hard.
+- Escrita atômica tmp→bak→rename (com `remove` prévio no Windows).
+
+**Restrições:**
+
+- Geração <300ms; 60 FPS em mobile intermediário; APK <150MB.
+- Sem multiplayer, sem IAP, sem cloud save (fora de escopo do MVP/PRD).
+- Skills locais em `.agents/skills/` (ex.: `godot-physics`, `godot-2d-movement`, `procedural-gen`, `save-systems`, `game-ui-ux`): carregar via skill tool quando a tarefa corresponder.
