@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="7_back_active"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/inactive_new.png" id="8_new"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/active_new.png" id="9_new_active"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/inactive_import.png" id="10_import"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/active_import.png" id="11_import_active"]
 
 [node name="CustomLevels" type="Control"]
 layout_mode = 3
@@ -163,11 +165,15 @@ ignore_texture_size = true
 stretch_mode = 5
 tooltip_text = "Criar nova fase"
 
-[node name="ImportButton" type="Button" parent="Footer"]
-custom_minimum_size = Vector2(200, 48)
+[node name="ImportButton" type="TextureButton" parent="Footer"]
+custom_minimum_size = Vector2(200, 64)
 layout_mode = 2
 focus_mode = 0
-text = "IMPORTAR SEED"
+texture_normal = ExtResource("10_import")
+texture_pressed = ExtResource("11_import_active")
+ignore_texture_size = true
+stretch_mode = 5
+tooltip_text = "Importar fase por seed"
 
 [node name="Hint" type="Label" parent="."]
 visible = false
