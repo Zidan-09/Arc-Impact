@@ -14,6 +14,14 @@ signal levels_pressed
 @onready var next_button: TextureButton = $Panel/Margin/VBox/ButtonsContainer/Next
 @onready var levels_button: TextureButton = $Panel/Margin/VBox/ButtonsContainer/Levels
 
+## Ícones do botão central do pause: procedural usa o ícone de fases;
+## no teste sandbox o mesmo botão volta ao editor e usa o sprite de editar.
+## Troca feita em runtime para não tocar no popup normal.
+const LEVELS_NORMAL := preload("res://assets/sprite/buttons/levels/inactive_level_icon.png")
+const LEVELS_PRESSED := preload("res://assets/sprite/buttons/levels/active_level_icon.png")
+const EDIT_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_edit.png")
+const EDIT_PRESSED := preload("res://assets/sprite/buttons/custom/active_edit.png")
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -74,7 +82,17 @@ func show_pause_popup(score: int, ammo: int, is_sandbox: bool = false) -> void:
 	title_label.add_theme_color_override("font_shadow_color", Color(0.851, 0.275, 0.937, 0.9))
 	subtitle_label.text = "Teste pausado" if is_sandbox else "Jogo pausado"
 	if is_instance_valid(levels_button):
-		levels_button.tooltip_text = "Voltar ao editor" if is_sandbox else "Ir para a tela de fases"
+		# O botão central do pause muda de destino no teste (volta ao
+		# editor em vez da tela de fases): troca o ícone junto, só aqui.
+		# O pause normal mantém o ícone de fases do tscn.
+		if is_sandbox:
+			levels_button.texture_normal = EDIT_NORMAL
+			levels_button.texture_pressed = EDIT_PRESSED
+			levels_button.tooltip_text = "Voltar ao editor"
+		else:
+			levels_button.texture_normal = LEVELS_NORMAL
+			levels_button.texture_pressed = LEVELS_PRESSED
+			levels_button.tooltip_text = "Ir para a tela de fases"
 	setup(score, ammo, true)
 	# No pause o retry dá lugar ao botão de fases.
 	_set_actions(false, true)
