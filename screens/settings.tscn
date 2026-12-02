@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://screens/settings.gd" id="4_settings_script"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="5_home_inactive"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/active_home.png" id="6_home_active"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="14_back"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="15_back_active"]
 [ext_resource type="FontFile" path="res://assets/font/press-start-2p/press_start_2p_regular.ttf" id="7_font"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/vertical_control.png" id="8_ctrl_vert_n"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/settings/active_vertical_control.png" id="9_ctrl_vert_a"]
@@ -84,8 +86,8 @@ mouse_filter = 2
 [node name="Home" type="TextureButton" parent="Header/Back"]
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
-texture_normal = ExtResource("5_home_inactive")
-texture_pressed = ExtResource("6_home_active")
+texture_normal = ExtResource("14_back")
+texture_pressed = ExtResource("15_back_active")
 ignore_texture_size = true
 stretch_mode = 5
 tooltip_text = "Voltar para a home"

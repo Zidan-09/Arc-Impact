@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://screens/levels.gd" id="1_levels"]
 [ext_resource type="PackedScene" path="res://components/background/levels/Background.tscn" id="2_bg"]
 [ext_resource type="PackedScene" path="res://components/level-map/LevelMap.tscn" id="3_map"]
-[ext_resource type="Texture2D" uid="uid://bwc6xl7wswm5i" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="4_home"]
-[ext_resource type="Texture2D" uid="uid://du6g32oa56xkt" path="res://assets/sprite/buttons/game-popup/active_home.png" id="5_home_active"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="4_back"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="5_back_active"]
 [ext_resource type="PackedScene" path="res://components/custom-button/CustomButton.tscn" id="6_custom"]
 
 [node name="Levels" type="Control"]
@@ -50,9 +50,8 @@ mouse_filter = 2
 [node name="Home" type="TextureButton" parent="Header/Back"]
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
-mouse_default_cursor_shape = 1
-texture_normal = ExtResource("4_home")
-texture_pressed = ExtResource("5_home_active")
+texture_normal = ExtResource("4_back")
+texture_pressed = ExtResource("5_back_active")
 ignore_texture_size = true
 stretch_mode = 5
 tooltip_text = "Voltar para a home"

@@ -4,8 +4,8 @@
 [ext_resource type="Script" path="res://components/sandbox/sandbox_grid_view.gd" id="2_gridview"]
 [ext_resource type="Script" path="res://components/camera/game_camera.gd" id="3_camera"]
 [ext_resource type="PackedScene" path="res://components/background/levels/Background.tscn" id="4_bg"]
-[ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="5_home"]
-[ext_resource type="Texture2D" path="res://assets/sprite/buttons/game-popup/active_home.png" id="6_home_active"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="5_back"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="6_back_active"]
 
 [node name="SandboxEditor" type="Control"]
 layout_mode = 3
@@ -170,9 +170,8 @@ mouse_filter = 2
 [node name="Home" type="TextureButton" parent="UILayer/Header/Back"]
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
-mouse_default_cursor_shape = 1
-texture_normal = ExtResource("5_home")
-texture_pressed = ExtResource("6_home_active")
+texture_normal = ExtResource("5_back")
+texture_pressed = ExtResource("6_back_active")
 ignore_texture_size = true
 stretch_mode = 5
 tooltip_text = "Voltar"
