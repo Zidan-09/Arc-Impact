@@ -110,11 +110,23 @@ func set_selected(selected: bool) -> void:
 func _on_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		# O toque real no Android também gera um MouseButton EMULADO
+		# (emulate_mouse_from_touch, device == DEVICE_ID_EMULATION):
+		# sem este filtro, um toque emitiria `chosen` duas vezes
+		# (som duplo). Só o mouse físico emite por aqui.
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			chosen.emit(cell)
 			accept_event()
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		# O clique físico no desktop também gera um ScreenTouch EMULADO
+		# (emulate_touch_from_mouse, device == DEVICE_ID_EMULATION):
+		# sem este filtro, um clique abriria dois traços (pintar+apagar).
+		# Só o toque real (hardware, device >= 0) pinta por aqui.
+		if st.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if st.pressed:
 			chosen.emit(cell)
 			accept_event()

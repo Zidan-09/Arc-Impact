@@ -288,6 +288,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		# O toque real no Android também gera um MouseButton EMULADO
+		# (emulate_mouse_from_touch, device == DEVICE_ID_EMULATION):
+		# processar os dois abriria dois traços por toque (inserir e logo
+		# apagar a mesma célula) com som duplo. Só hardware real pinta.
+		if mb.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed and _press_in_world(mb.position):
 				_panning = false
@@ -313,6 +319,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_panning = false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		# Arrasto real do dedo chega via ScreenDrag (abaixo): o
+		# MouseMotion EMULADO do mesmo arrasto só repetiria o _paint_at
+		# na mesma célula (com risco de som/estado duplo).
+		if mm.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if _panning:
 			game_camera.pan_by(-mm.relative)
 		elif _painting:
@@ -321,6 +332,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hover_at(mm.position)
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		# Espelho do filtro acima: toques EMULADOS a partir do mouse
+		# (emulate_touch_from_mouse, device == DEVICE_ID_EMULATION) são
+		# ignorados — o MouseButton físico já abriu o traço.
+		if st.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if st.index == 0:
 			if st.pressed:
 				_touch_points[st.index] = st.position
@@ -342,6 +358,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_has_touch_centroid = false
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if sd.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if _touch_points.has(sd.index) and _touch_points.size() >= 2:
 			_touch_points[sd.index] = sd.position
 			_update_touch_camera()
