@@ -6,6 +6,8 @@
 [ext_resource type="Texture2D" uid="uid://du6g32oa56xkt" path="res://assets/sprite/buttons/game-popup/active_home.png" id="5_home_active"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="6_back"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="7_back_active"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/inactive_new.png" id="8_new"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/active_new.png" id="9_new_active"]
 
 [node name="CustomLevels" type="Control"]
 layout_mode = 3
@@ -151,11 +153,15 @@ grow_vertical = 0
 theme_override_constants/separation = 16
 alignment = 1
 
-[node name="NewButton" type="Button" parent="Footer"]
-custom_minimum_size = Vector2(160, 48)
+[node name="NewButton" type="TextureButton" parent="Footer"]
+custom_minimum_size = Vector2(200, 64)
 layout_mode = 2
 focus_mode = 0
-text = "+ NOVA"
+texture_normal = ExtResource("8_new")
+texture_pressed = ExtResource("9_new_active")
+ignore_texture_size = true
+stretch_mode = 5
+tooltip_text = "Criar nova fase"
 
 [node name="ImportButton" type="Button" parent="Footer"]
 custom_minimum_size = Vector2(200, 48)
