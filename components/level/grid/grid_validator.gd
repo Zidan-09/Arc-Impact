@@ -60,10 +60,7 @@ const CONTACT_EPSILON := 1.0
 ## simular o envelope duas vezes por candidato). Quando ausente, a
 ## amostra é feita com o próprio `ammo`.
 static func validate(grid: GridState, ammo: int = 3, arcs: Dictionary = {}) -> Dictionary:
-	var errors: Array[String] = []
-	_check_floor(grid, errors)
-	_check_cannon(grid, errors)
-	_check_target(grid, errors)
+	var errors := structural_errors(grid)
 	_check_connectivity(grid, errors)
 	_check_challenge(grid, errors)
 	if errors.is_empty():
@@ -72,6 +69,21 @@ static func validate(grid: GridState, ammo: int = 3, arcs: Dictionary = {}) -> D
 			metrics = sample_arcs(grid, ammo)
 		_check_ballistics(grid, ammo, errors, metrics)
 	return {"ok": errors.is_empty(), "errors": errors}
+
+
+## Checagens ESTRUTURAIS baratas (piso/canhão/alvo): O(grade), sem BFS e,
+## sobretudo, sem `sample_arcs` (a simulação balística, que custa ~19ms no
+## desktop e é o gargalo do editor Sandbox no Android — ver
+## `components/sandbox/tests/sandbox_perf_probe.gd`). Produzem todos os
+## códigos "hard" do `SandboxValidator` (HARD_ERRORS) na MESMA ordem do
+## `validate()` — quem precisa só do ok/mensagem por célula usa isto; os
+## avisos soft (conectividade/desafio/balística) ficam no validate completo.
+static func structural_errors(grid: GridState) -> Array[String]:
+	var errors: Array[String] = []
+	_check_floor(grid, errors)
+	_check_cannon(grid, errors)
+	_check_target(grid, errors)
+	return errors
 
 
 ## Posição física do canhão: centro da célula, exatamente uma célula

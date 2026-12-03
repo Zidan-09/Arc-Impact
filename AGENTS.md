@@ -36,6 +36,12 @@ Regras:
 
 Comandos (executar na raiz `C:\Users\zidan\projects\Arc-Impact`):
 
+⚠️ O `Godot_v4.7.2-stable_win64_console.exe` falha neste ambiente ("Main executable ...\Godot_v4.7.2-stable_win64.exe not found") — o diretório só tem `godot.exe`. Para automação use `godot.exe` via redirecionamento `cmd /c` (o `>` do PowerShell não captura a saída do exe GUI) e leia `$LASTEXITCODE`:
+
+```powershell
+cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check-only --script res://x.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
+```
+
 ```powershell
 # Editor visual
 & "C:\Users\zidan\Documents\Godot\godot.exe" --path "."
@@ -190,6 +196,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 
 - Grade fixa MVP **26×16**; ferramentas: canhão/alvo (únicos — pintar move), floor, vidro, pedra, metal, viga/structure (só visual, sem colisão, igual ao procedural), borracha.
 - `SandboxValidator.validate(grid, ammo)`: hard bloqueia Testar (1 canhão zona esquerda + apoio + frente livre; 1 alvo fora do Floor e longe; base contínua); soft só avisa (flutuante, isolada, trivial, impossível).
+- **Validação no editor é em 2 camadas (perf Android)**: `sandbox_editor.gd` roda por mudança de célula só `validate_hard()` (estrutural, ~0,2ms — mesma `ok`/mensagem do Testar) e agenda `_revalidate_full()` (o `validate()` completo com `sample_arcs`, ~19,5ms desktop/×3 no celular) com debounce `SOFT_REVALIDATE_DELAY=0,5s` via `_process`; o sufixo "(N aviso(s))" só aparece quando o full roda. `_on_test_pressed` usa `validate_hard` (idêntico ao `validate` para o botão). Motivo: `_revalidate` rodava no handler de toque a cada célula pintada e travava o Android. Não reintroduzir `SandboxValidator.validate` completo no caminho de input.
 - `CustomLevel.to_level_definition()`: constrói def sem RNG (`level_number=0`, tags `[custom,sandbox]`, alvo rotação 0).
 - Seeds `ARC1.<base64url>.<crc>`: RLE de células + dims-base + ammo + checksum; `CustomSeedCodec.encode/decode`; limite 2048 chars; `decode` já valida hard.
 - Fluxo: `levels → custom_levels (lista) → sandbox_editor ⇄ game-sandbox`; retorno preserva rascunho (`SandboxEditorState` + autosave com debounce). Exclusão em 2 toques.
@@ -211,6 +218,8 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 ## 7. Testes e validação
 
 Probes existentes (não apagar): `components/*/tests/*_test.gd`, `components/*/tests/*_probe.gd`, `screens/tests/*.gd`, `_probe_*.gd` na raiz.
+
+Regressões conhecidas pré-existentes (verificadas com `git stash` + rerun — não são deste ambiente nem do trabalho atual): `grid_generator_test` (exit 60, casos de pose do canhão), `builder_test` (exit 1, "céu desalinhado"), `material_rules_test` (exit 1, 3 checks), aviso `Structure.tscn` UID inválido. Ao ver esses falharem, confirmar com stash antes de investigar como regressão.
 
 Antes de concluir qualquer tarefa:
 

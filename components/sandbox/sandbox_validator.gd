@@ -57,6 +57,26 @@ static func validate(grid: GridState, ammo: int = 3) -> Dictionary:
 	return {"ok": hard.is_empty(), "hard": hard, "soft": soft, "message": "\n".join(msgs) if not msgs.is_empty() else "Pronta para testar"}
 
 
+## Caminho BARATO: só as checagens estruturais (piso/canhão/alvo, O(grade),
+## SEM `sample_arcs`) — o que o editor precisa a cada célula pintada. `ok`,
+## `hard` e `message` saem IDÊNTICOS aos do validate() completo (os códigos
+## soft nunca entram em ok nem na mensagem); `soft` volta vazio — quem
+## completa os avisos é o validate() completo, agendado em debounce pelo
+## editor. Motivo (medido em tests/sandbox_perf_probe.gd): validate completo
+## com estrutura limpa = ~19ms no desktop (bem mais no Android) rodando
+## dentro do handler de toque, várias vezes por frame em arrastos.
+static func validate_hard(grid: GridState) -> Dictionary:
+	var hard: Array[String] = []
+	for e in GridLevelValidator.structural_errors(grid):
+		var code := String(e)
+		if code in HARD_ERRORS:
+			hard.append(code)
+	var msgs: Array[String] = []
+	for code in hard:
+		msgs.append(String(HARD_MESSAGES.get(code, code)))
+	return {"ok": hard.is_empty(), "hard": hard, "soft": [], "message": "\n".join(msgs) if not msgs.is_empty() else "Pronta para testar"}
+
+
 static func hard_message(code: String) -> String:
 	return String(HARD_MESSAGES.get(code, code))
 

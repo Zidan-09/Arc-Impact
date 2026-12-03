@@ -10,6 +10,11 @@ const GAME_SCRIPT := preload("res://screens/game.gd")
 const GAME_SCENE := "res://screens/game.tscn"
 const EDITOR_SCENE := "res://screens/sandbox_editor.tscn"
 const AUTOSAVE_DELAY := 0.6
+## Debounce do validate COMPLETO (que roda sample_arcs, ~19ms no desktop e
+## bem mais no Android): o sufixo "(N aviso(s))" do status só depende dos
+## erros soft e nunca afeta o botão Testar, então não precisa rodar por
+## célula — só após a última mudança (mesma filosofia do autosave).
+const SOFT_REVALIDATE_DELAY := 0.5
 
 @onready var grid_view: Node2D = $WorldArea/World/GridView
 @onready var game_camera: GameCamera = $WorldArea/World/GameCamera
@@ -38,6 +43,7 @@ var _last_touch_centroid := Vector2.ZERO
 var _last_pinch_distance := 0.0
 var _dirty := false
 var _save_timer := 0.0
+var _soft_timer := 0.0
 var _hint_timer := 0.0
 var _tool_buttons: Dictionary = {}
 var _ammo_buttons: Dictionary = {}
@@ -180,10 +186,31 @@ func _refresh_all() -> void:
 	_revalidate()
 
 
+## Imediato (a cada célula pintada): só as checagens estruturais baratas —
+## ok e mensagem do status/TESTAR saem na hora. NUNCA roda sample_arcs aqui:
+## a simulação balística (~19ms no desktop, várias vezes mais no Android)
+## rodava dentro do handler de toque a CADA célula e, em arrastos, várias
+## vezes por frame (gargalo medido em components/sandbox/tests/sandbox_perf_probe.gd).
 func _revalidate() -> void:
-	var res: Dictionary = SandboxValidator.validate(_grid, _lv.ammo)
+	var res := SandboxValidator.validate_hard(_grid)
+	_apply_status(res)
+	# Avisos soft (conectividade/desafio/balística) exigem o validate()
+	# completo: agenda 1 execução por pausa, e só quando o hard passa —
+	# o sufixo de avisos só aparece em status "ok" (soft nunca bloqueia).
+	if bool(res.get("ok", false)):
+		_soft_timer = SOFT_REVALIDATE_DELAY
+	else:
+		_soft_timer = 0.0
+
+
+## Debounce do validate completo: mesma saída de antes (status com sufixo
+## de avisos), porém 1x por pausa em vez de 1x por célula.
+func _revalidate_full() -> void:
+	_apply_status(SandboxValidator.validate(_grid, _lv.ammo))
+
+
+func _apply_status(res: Dictionary) -> void:
 	var ok := bool(res.get("ok", false))
-	var hard: Array = res.get("hard", [])
 	if ok:
 		status_label.text = "Pronta para testar"
 		status_label.add_theme_color_override("font_color", Color(0.13, 0.83, 0.93))
@@ -207,6 +234,10 @@ func _process(delta: float) -> void:
 		_save_timer -= delta
 		if _save_timer <= 0.0:
 			_flush_save()
+	if _soft_timer > 0.0:
+		_soft_timer -= delta
+		if _soft_timer <= 0.0:
+			_revalidate_full()
 	if _hint_timer > 0.0:
 		_hint_timer -= delta
 		var fade: Color = hint.modulate
@@ -457,7 +488,10 @@ func _on_fill_base() -> void:
 
 
 func _on_test_pressed() -> void:
-	var res: Dictionary = SandboxValidator.validate(_grid, _lv.ammo)
+	# Só `ok` e `message` são consumidos aqui (ambos derivam só do hard, e o
+	# hard é idêntico ao do validate completo): validate_hard evita ~19ms de
+	# sample_arcs no toque, sem nenhuma mudança de comportamento.
+	var res: Dictionary = SandboxValidator.validate_hard(_grid)
 	if not bool(res.get("ok", false)):
 		InterfaceSoundManager.pluck()
 		_show_hint(String(res.get("message", "Fase inválida")))
