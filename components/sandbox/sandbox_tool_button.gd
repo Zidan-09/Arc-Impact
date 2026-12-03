@@ -67,7 +67,15 @@ func setup(p_cell: int) -> void:
 	cell = p_cell
 	custom_minimum_size = MIN_SIZE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# PASS e não STOP: o arrasto do dedo precisa propagar deste botão até o
+	# ToolScroll ancestral. O ScrollContainer só inicia o touch-scroll se
+	# receber o press+motion EMULADO do toque (emulate_mouse_from_touch); com
+	# STOP, o toque era capturado aqui (foco real e emulado) e a lista não
+	# rolava no celular — medido em _probe_sandbox_scroll_zoom.gd. A seleção não
+	# muda: o botão continua sendo o controle encontrado sob o ponto (só
+	# IGNORE é pulado) e `accept_event()` no press interrompe a propagação
+	# quando o clique/toque dispara `chosen`.
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	_normal_style = StyleBoxFlat.new()
 	_normal_style.bg_color = Color(0.09, 0.06, 0.14, 1.0)
 	_normal_style.border_color = Color(1, 1, 1, 0.16)

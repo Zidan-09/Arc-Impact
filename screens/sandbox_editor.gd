@@ -333,11 +333,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif not mb.pressed:
 				_painting = false
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			game_camera.zoom_step_in()
-			get_viewport().set_input_as_handled()
+			# Zoom só com o cursor sobre o MUNDO: a roda sobre a paleta ou o
+			# cabeçalho pertence à UI (lista rolável, NameEdit...). Sem este
+			# gate, qualquer evento de roda que nenhum Control absorveu (ex.:
+			# lista já no limite da rolagem, cabeçalho) caía aqui e ampliava o
+			# mapa — mesmo caso do pan/pintura, que já usam _press_in_world.
+			if _press_in_world(mb.position):
+				game_camera.zoom_step_in()
+				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			game_camera.zoom_step_out()
-			get_viewport().set_input_as_handled()
+			if _press_in_world(mb.position):
+				game_camera.zoom_step_out()
+				get_viewport().set_input_as_handled()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
 			if mb.pressed and _press_in_world(mb.position):
 				if mb.double_click:
