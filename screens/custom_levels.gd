@@ -8,6 +8,10 @@ const GAME_SCRIPT := preload("res://screens/game.gd")
 const GAME_SCENE := "res://screens/game.tscn"
 const LEVELS_SCENE := "res://screens/levels.tscn"
 const EDITOR_SCENE := "res://screens/sandbox_editor.tscn"
+const DELETE_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_delete.png")
+const DELETE_PRESSED := preload("res://assets/sprite/buttons/custom/active_delete.png")
+const EDIT_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_edit.png")
+const EDIT_PRESSED := preload("res://assets/sprite/buttons/custom/active_edit.png")
 const HINT_DURATION := 1.6
 const HINT_FADE := 0.4
 
@@ -84,13 +88,35 @@ func _make_card(lv: CustomLevel) -> Control:
 	detail.text = "munição %d · %dx%d" % [lv.ammo, lv.cols, lv.rows]
 	detail.add_theme_font_size_override("font_size", 14)
 	info.add_child(detail)
-	for spec in [["Editar", "_on_edit"], ["Testar", "_on_test"], ["Seed", "_on_seed"], ["X", "_on_delete"]]:
+	# Edição usa o sprite de lápis (active/inactive) em vez do texto.
+	var edit := TextureButton.new()
+	edit.texture_normal = EDIT_NORMAL
+	edit.texture_pressed = EDIT_PRESSED
+	edit.ignore_texture_size = true
+	edit.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	edit.custom_minimum_size = Vector2(44, 44)
+	edit.focus_mode = Control.FOCUS_NONE
+	edit.tooltip_text = "Editar fase"
+	edit.pressed.connect(Callable(self, "_on_edit").bind(lv.id))
+	row.add_child(edit)
+	for spec in [["Testar", "_on_test"], ["Seed", "_on_seed"]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.focus_mode = Control.FOCUS_NONE
 		var cb := Callable(self, spec[1]).bind(lv.id)
 		b.pressed.connect(cb)
 		row.add_child(b)
+	# Exclusão usa o sprite de lixeira (active/inactive) em vez do "X" texto.
+	var del := TextureButton.new()
+	del.texture_normal = DELETE_NORMAL
+	del.texture_pressed = DELETE_PRESSED
+	del.ignore_texture_size = true
+	del.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	del.custom_minimum_size = Vector2(44, 44)
+	del.focus_mode = Control.FOCUS_NONE
+	del.tooltip_text = "Excluir fase"
+	del.pressed.connect(Callable(self, "_on_delete").bind(lv.id))
+	row.add_child(del)
 	return panel
 
 
@@ -231,7 +257,7 @@ func _on_delete(level_id: String) -> void:
 		_delete_armed[level_id] = true
 		_delete_arm_time[level_id] = now
 		InterfaceSoundManager.pluck()
-		_show_hint("Toque em X de novo para excluir")
+		_show_hint("Toque na lixeira de novo para excluir")
 
 
 func _show_hint(text: String) -> void:
