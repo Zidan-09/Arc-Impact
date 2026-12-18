@@ -69,10 +69,14 @@ Derrota/retry recarrega a **mesma** fase (não regenera).
 
 ## Compartilhar (seeds ARC1)
 
-- **EXPORTAR SEED** (editor) ou **Seed** (lista): mostra a seed
-  `ARC1.…` (40–120 caracteres típicos) + botão **COPIAR**.
-- **IMPORTAR SEED** (lista): cola a seed (ou usa a do clipboard) e
-  confirma. Seeds inválidas (lixo, cortada, checksum errado, versão
+- **COMPARTILHAR** (editor) ou **Compartilhar** (lista): copia a seed
+  `ARC1.…` (40–120 caracteres típicos) para a área de transferência e
+  abre direto a **Sharesheet nativa do Android** com a mensagem de desafio
+  pré-preenchida (plugin `ArcShare`, `addons/arc_share`) — sem popup.
+  Fora do Android o fallback é só a cópia.
+- **IMPORTAR SEED** (lista): cola a seed — ou a mensagem de desafio
+  inteira, de onde a seed é extraída automaticamente — e confirma.
+  Seeds inválidas (lixo, cortada, checksum errado, versão
   futura, fase inválida) são **rejeitadas com mensagem específica** —
   nada é salvo.
 - Mesma seed ⇒ mesma fase, em qualquer aparelho (offline).

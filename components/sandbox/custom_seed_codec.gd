@@ -102,6 +102,20 @@ static func decode(seed: String) -> Dictionary:
 	return {"ok": true, "level": lv, "error": ""}
 
 
+## Procura uma seed `ARC1.<b64url>.<hex2>` dentro de texto colado (mensagem de
+## desafio completa, com quebras de linha e frases em volta). Devolve "" quando
+## não encontra. Não substitui `decode`: só localiza o candidato — a validação
+## de checksum/formato continua sendo dele.
+static func extract_seed(text: String) -> String:
+	var re := RegEx.new()
+	if re.compile("ARC1\\.[A-Za-z0-9_-]+\\.[0-9A-Fa-f]{2}") != OK:
+		return ""
+	var m := re.search(text)
+	if m == null:
+		return ""
+	return m.get_string()
+
+
 static func _dims_base(lv: CustomLevel) -> Vector2i:
 	# Dims em células-base (imune a mudança futura de RESOLUTION).
 	return Vector2i(maxi(1, lv.cols / GridState.RESOLUTION), maxi(1, lv.rows / GridState.RESOLUTION))

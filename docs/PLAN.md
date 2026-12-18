@@ -169,7 +169,7 @@ Home ──▶ [Jogar] ──▶ Game (procedural, inalterado)
   │                         ──▶ CustomList ──▶ [+ Nova] ──▶ Editor (vazia, base preenchida)
   │                         │      ├─▶ [Editar] ──▶ Editor (carrega cópia)
   │                         │      ├─▶ [Testar] ──▶ Game-sandbox (direto, sem editar)
-  │                         │      ├─▶ [Exportar] ──▶ popup seed + Copiar
+  │                         │      ├─▶ [Compartilhar] ──▶ cópia + Sharesheet Android
   │                         │      └─▶ [Excluir] ──▶ confirmação
   │                         │
   │                         └──▶ [Importar seed] ──▶ cola ⇒ valida ⇒ salva ⇒ Editar/Testar
@@ -323,8 +323,8 @@ Codificação: RLE → `PackedByteArray` → `Marshalls.raw_to_base64` + traduç
 
 ### 7.4. Fluxo exportar/importar
 
-- **Exportar:** Editor/Lista ⇒ `CustomSeedCodec.encode(level)` ⇒ popup com `TextEdit` (selecionável) + [Copiar] (`DisplayServer.clipboard_set(seed)`) + tamanho/aviso offline. `seed_cache` atualizado no store.
-- **Importar:** Lista ⇒ [Importar seed] ⇒ cola (`DisplayServer.clipboard_get()` como atalho + campo manual) ⇒ `decode()` ⇒ se `ok`: cria `CustomLevel` (novo id, nome "Importada …", `cols/rows` do payload) ⇒ salva ⇒ oferece Editar/Testar; se erro: mensagem específica ("seed inválida", "versão ARC2 não suportada nesta versão", "checksum falhou", "faltar canhão/alvo" — o decode já roda `SandboxValidator` hard).
+- **Exportar:** Editor/Lista ⇒ `CustomSeedCodec.encode(level)` ⇒ `SeedSharer.share(seed)` — copia a seed (`DisplayServer.clipboard_set`) e abre a **Sharesheet nativa do Android** (plugin v2 `ArcShare` em `addons/arc_share`, requer "Use Gradle Build") com a mensagem de desafio pré-preenchida. Sem popup. Fora do Android o fallback é só a cópia. `seed_cache` atualizado no store.
+- **Importar:** Lista ⇒ [Importar seed] ⇒ cola (`DisplayServer.clipboard_get()` como atalho + campo manual; `CustomSeedCodec.extract_seed()` aceita também a mensagem de desafio inteira) ⇒ `decode()` ⇒ se `ok`: cria `CustomLevel` (novo id, nome "Importada …", `cols/rows` do payload) ⇒ salva ⇒ oferece Editar/Testar; se erro: mensagem específica ("seed inválida", "versão ARC2 não suportada nesta versão", "checksum falhou", "faltar canhão/alvo" — o decode já roda `SandboxValidator` hard).
 - **Determinismo:** mesma seed ⇒ mesmas `cells` ⇒ mesma `LevelDefinition` (conversão sem RNG) ⇒ mesma montagem (`LevelBuilder` determinístico por varredura). Testar importando no mesmo dispositivo e em outro (critério §13).
 - **Compatibilidade:** `format_version` no payload + `GENERATOR_VERSION` **não** acoplado (mudança de `RESOLUTION` futura: dims em base ⇒ mesma área física; validador pode alertar, nunca silenciosamente mudar).
 

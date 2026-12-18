@@ -142,7 +142,7 @@ text = "SALVAR"
 [node name="ExportButton" type="Button" parent="UILayer/PaletteArea/PaletteMargin/VBox"]
 layout_mode = 2
 focus_mode = 0
-text = "EXPORTAR SEED"
+text = "COMPARTILHAR"
 
 [node name="FillBaseButton" type="Button" parent="UILayer/PaletteArea/PaletteMargin/VBox"]
 layout_mode = 2
@@ -220,23 +220,3 @@ theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="SeedDialog" type="AcceptDialog" parent="."]
-title = "Seed da fase"
-min_size = Vector2i(560, 260)
-
-[node name="VBox" type="VBoxContainer" parent="SeedDialog"]
-theme_override_constants/separation = 8
-
-[node name="SeedEdit" type="TextEdit" parent="SeedDialog/VBox"]
-custom_minimum_size = Vector2(520, 120)
-select_all_on_focus = true
-
-[node name="CopyButton" type="Button" parent="SeedDialog/VBox"]
-layout_mode = 2
-focus_mode = 0
-text = "COPIAR"
-
-[node name="SeedHint" type="Label" parent="SeedDialog/VBox"]
-layout_mode = 2
-text = ""

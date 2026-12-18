@@ -26,10 +26,6 @@ const HINT_FADE := 0.4
 @onready var new_button: TextureButton = $Footer/NewButton
 @onready var import_button: TextureButton = $Footer/ImportButton
 @onready var hint: Label = $Hint
-@onready var seed_dialog: AcceptDialog = $SeedDialog
-@onready var seed_edit: TextEdit = $SeedDialog/VBox/SeedEdit
-@onready var seed_copy: Button = $SeedDialog/VBox/CopyButton
-@onready var seed_hint: Label = $SeedDialog/VBox/SeedHint
 @onready var import_dialog: AcceptDialog = $ImportDialog
 @onready var import_edit: TextEdit = $ImportDialog/VBox/ImportEdit
 @onready var import_hint: Label = $ImportDialog/VBox/ImportHint
@@ -46,7 +42,6 @@ func _ready() -> void:
 	home_button.pressed.connect(_on_home_pressed)
 	new_button.pressed.connect(_on_new_pressed)
 	import_button.pressed.connect(_on_import_pressed)
-	seed_copy.pressed.connect(_on_seed_copy)
 	import_confirm.pressed.connect(_on_import_confirm)
 	_refresh()
 
@@ -117,7 +112,7 @@ func _make_card(lv: CustomLevel) -> Control:
 	test.pressed.connect(Callable(self, "_on_test").bind(lv.id))
 	row.add_child(test)
 	# Compartilhar usa o sprite próprio (inactive/active) com "COMPARTILHAR"
-	# desenhado — mesma função do antigo botão "Seed" (abre a seed p/ copiar).
+	# desenhado: copia a seed e abre a Sharesheet nativa (SeedSharer), sem popup.
 	var share := TextureButton.new()
 	share.texture_normal = SHARE_NORMAL
 	share.texture_pressed = SHARE_PRESSED
@@ -125,8 +120,8 @@ func _make_card(lv: CustomLevel) -> Control:
 	share.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	share.custom_minimum_size = Vector2(96, 44)
 	share.focus_mode = Control.FOCUS_NONE
-	share.tooltip_text = "Compartilhar seed"
-	share.pressed.connect(Callable(self, "_on_seed").bind(lv.id))
+	share.tooltip_text = "Compartilhar fase"
+	share.pressed.connect(Callable(self, "_on_share").bind(lv.id))
 	row.add_child(share)
 	# Exclusão usa o sprite de lixeira (active/inactive) em vez do "X" texto.
 	var del := TextureButton.new()
@@ -213,7 +208,7 @@ func _on_test(level_id: String) -> void:
 	get_tree().change_scene_to_file(GAME_SCENE)
 
 
-func _on_seed(level_id: String) -> void:
+func _on_share(level_id: String) -> void:
 	var lv := _find(level_id)
 	if lv == null:
 		return
@@ -221,25 +216,28 @@ func _on_seed(level_id: String) -> void:
 	var seed := CustomSeedCodec.encode(lv)
 	lv.seed_cache = seed
 	CustomLevelStore.save_level(lv)
-	seed_edit.text = seed
-	seed_hint.text = "%d caracteres · offline, sem servidor" % seed.length()
-	seed_dialog.popup_centered()
-
-
-func _on_seed_copy() -> void:
-	DisplayServer.clipboard_set(seed_edit.text)
-	seed_hint.text = "Copiada! (%d caracteres)" % seed_edit.text.length()
+	# Sem popup: copia a seed e abre direto a Sharesheet nativa do Android.
+	_show_hint(SeedSharer.hint_for(SeedSharer.share(seed)))
 
 
 func _on_import_pressed() -> void:
 	InterfaceSoundManager.select_sound()
-	import_edit.text = DisplayServer.clipboard_get()
+	# Prefill com a seed extraída da área de transferência: se o clipboard
+	# tiver a mensagem de desafio inteira, só a linha da seed interessa.
+	var clip := DisplayServer.clipboard_get()
+	var found := CustomSeedCodec.extract_seed(clip)
+	import_edit.text = found if not found.is_empty() else clip
 	import_hint.text = "Cole a seed ARC1… e confirme."
 	import_dialog.popup_centered()
 
 
 func _on_import_confirm() -> void:
-	var res: Dictionary = CustomSeedCodec.decode(import_edit.text)
+	# Aceita tanto a seed pura quanto a mensagem de desafio completa colada
+	# (extract_seed localiza o ARC1.…; decode valida checksum/formato).
+	var seed_text := CustomSeedCodec.extract_seed(import_edit.text)
+	if seed_text.is_empty():
+		seed_text = import_edit.text
+	var res: Dictionary = CustomSeedCodec.decode(seed_text)
 	if not bool(res.get("ok", false)):
 		InterfaceSoundManager.pluck()
 		import_hint.text = String(res.get("error", "seed inválida"))

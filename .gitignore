@@ -3,3 +3,8 @@
 /android/
 *.apk
 *.apk.*
+
+# Gradle (fonte do plugin ArcShare): só a fonte vai ao repositório
+addons/arc_share/android_library/build/
+addons/arc_share/android_library/.gradle/
+addons/arc_share/android_library/local.properties

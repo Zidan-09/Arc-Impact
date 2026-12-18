@@ -23,10 +23,6 @@ const SOFT_REVALIDATE_DELAY := 0.5
 @onready var status_label: Label = $UILayer/PaletteArea/PaletteMargin/VBox/Status
 @onready var test_button: Button = $UILayer/PaletteArea/PaletteMargin/VBox/TestButton
 @onready var hint: Label = $UILayer/Hint
-@onready var seed_dialog: AcceptDialog = $SeedDialog
-@onready var seed_edit: TextEdit = $SeedDialog/VBox/SeedEdit
-@onready var seed_hint: Label = $SeedDialog/VBox/SeedHint
-@onready var seed_copy: Button = $SeedDialog/VBox/CopyButton
 @onready var tool_bar: Container = $UILayer/PaletteArea/PaletteMargin/VBox/ToolScroll/Tools
 @onready var ammo_bar: Container = $UILayer/PaletteArea/PaletteMargin/VBox/AmmoRow
 
@@ -60,7 +56,6 @@ func _ready() -> void:
 	$UILayer/PaletteArea/PaletteMargin/VBox/ExportButton.pressed.connect(_on_export_pressed)
 	$UILayer/PaletteArea/PaletteMargin/VBox/FillBaseButton.pressed.connect(_on_fill_base)
 	$UILayer/Header/Back/Home.pressed.connect(_on_back_pressed)
-	seed_copy.pressed.connect(_on_seed_copy)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	_refresh_all()
 	call_deferred("_fit_camera_to_world")
@@ -315,8 +310,6 @@ func _apply_tool(col: int, row: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if seed_dialog.visible:
-		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		# O toque real no Android também gera um MouseButton EMULADO
@@ -522,20 +515,17 @@ func _on_test_pressed() -> void:
 
 
 func _on_export_pressed() -> void:
+	# Compartilhar: grava o estado atual, codifica a seed da fase EXIBIDA e
+	# dispara o share nativo (cópia + Sharesheet) sem popup.
 	InterfaceSoundManager.select_sound()
 	_flush_save()
+	_lv.name = _sanitize_name(name_edit.text)
+	name_edit.text = _lv.name
 	var seed := CustomSeedCodec.encode(_lv)
 	_lv.seed_cache = seed
 	_lv.touch()
 	CustomLevelStore.save_level(_lv)
-	seed_edit.text = seed
-	seed_hint.text = "%d caracteres · offline, sem servidor" % seed.length()
-	seed_dialog.popup_centered()
-
-
-func _on_seed_copy() -> void:
-	DisplayServer.clipboard_set(seed_edit.text)
-	seed_hint.text = "Copiada! (%d caracteres)" % seed_edit.text.length()
+	_show_hint(SeedSharer.hint_for(SeedSharer.share(seed)))
 
 
 func _on_back_pressed() -> void:

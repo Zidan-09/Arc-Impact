@@ -1,0 +1,33 @@
+// Biblioteca Android do plugin ArcShare.
+// Mesmas versões do template Gradle do Godot 4.7.2 (AGP 8.6.1 / compileSdk 36)
+// para não brigar com o build do app na hora do export.
+plugins {
+	id 'com.android.library'
+}
+
+repositories {
+	google()
+	mavenCentral()
+}
+
+dependencies {
+	// godot-lib é fornecida pelo próprio app no runtime (libs/*.aar do template);
+	// aqui é só para compilar contra GodotPlugin/@UsedByGodot.
+	compileOnly "org.godotengine:godot:4.7.2.stable"
+}
+
+android {
+	namespace 'com.arvenis.arcimpact.share'
+	compileSdkVersion 36
+	// build-tools 36.0.0 já instalada no SDK local (evita download extra).
+	buildToolsVersion '36.0.0'
+
+	compileOptions {
+		sourceCompatibility JavaVersion.VERSION_17
+		targetCompatibility JavaVersion.VERSION_17
+	}
+
+	defaultConfig {
+		minSdkVersion 24
+	}
+}

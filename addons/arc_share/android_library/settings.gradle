@@ -1,0 +1,14 @@
+// Projeto Gradle do plugin Android ArcShare (biblioteca → AAR).
+// Fora de res:// via .gdignore; o artefato é copiado para addons/arc_share/bin/.
+pluginManagement {
+	repositories {
+		google()
+		mavenCentral()
+		gradlePluginPortal()
+	}
+	plugins {
+		id 'com.android.library' version '8.6.1'
+	}
+}
+
+rootProject.name = 'arc_share'

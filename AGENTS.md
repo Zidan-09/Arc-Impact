@@ -59,6 +59,12 @@ cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check
 & "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --check-only --script res://components/bullet/bullet.gd
 
 # Export Android (requer templates + keystore já configurados)
+# IMPORTANTE: o preset usa "Use Gradle Build" (plugin v2 ArcShare). Antes do
+# 1º export, `res://android/build` precisa existir (menu do editor
+# "Install Android Build Template", ou descompactar android_source.zip do
+# diretório de templates para res://android/build + gravar res://android/.build_version
+# = "4.7.2.stable" e res://android/build/.gdignore vazio). 1ª execução baixa
+# Gradle/AGP/NDK via rede; o build fica em android/build/build/.
 & "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --export-release "Arc-Impact" ./Arc-Impact.apk
 ```
 
@@ -69,6 +75,8 @@ screens/            Telas jogáveis (game, home, levels, settings, intro, custom
 screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
 components/         Sistemas reutilizáveis (um domínio por pasta: level/, bullet/, cannon/, obstacles/, target/, camera/, hud/, sandbox/, save/, settings/, ... )
 components/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som)
+addons/arc_share/    Plugin Android v2 "ArcShare" (export_plugin.gd + AAR em bin/ + fonte Gradle em android_library/)
+android/             Build template do Godot (gitignored — precisa estar instalado antes do export Android)
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
 guide/              Guide1.tscn, Guide2.tscn — REFERÊNCIA visual, nunca copiar/instanciar
 docs/               GDD, PRD, Levels, PLAN, SANDBOX
@@ -81,6 +89,7 @@ _probe_*.gd         Sondas temporárias na raiz — ignorar, não deletar sem pe
 | `screens/game.gd|tscn` | Orquestração da partida (único fluxo real; `cannon-controller/` é harness legado, não usar como referência) |
 | `components/level/` | Dados + geração: `LevelDefinition`, `GridState`, `GridLevelGenerator`, `FastLevelGenerator` (fachada), `LevelBuilder`, `GridValidator`, `DifficultyTable/Config`, `AmmoBalancer`, `MaterialRules` |
 | `components/sandbox/` | `CustomLevel`, `CustomLevelStore`, `CustomSeedCodec`, `SandboxValidator`, `SandboxEditorState`, `SandboxGridView`, `SandboxToolButton` |
+| `components/share/` | `SeedSharer` (estático): cópia da seed + Sharesheet nativa Android via singleton `ArcShare`; mensagem de desafio |
 | `components/save/`, `components/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
 | `components/cannon/`, `bullet/`, `obstacles/`, `target/`, `floor/`, `structure/`, `barrier/` | Gameplay + física |
 | `components/camera/` | `GameCamera` (pan/zoom com limites dinâmicos) |
@@ -199,6 +208,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 - **Validação no editor é em 2 camadas (perf Android)**: `sandbox_editor.gd` roda por mudança de célula só `validate_hard()` (estrutural, ~0,2ms — mesma `ok`/mensagem do Testar) e agenda `_revalidate_full()` (o `validate()` completo com `sample_arcs`, ~19,5ms desktop/×3 no celular) com debounce `SOFT_REVALIDATE_DELAY=0,5s` via `_process`; o sufixo "(N aviso(s))" só aparece quando o full roda. `_on_test_pressed` usa `validate_hard` (idêntico ao `validate` para o botão). Motivo: `_revalidate` rodava no handler de toque a cada célula pintada e travava o Android. Não reintroduzir `SandboxValidator.validate` completo no caminho de input.
 - `CustomLevel.to_level_definition()`: constrói def sem RNG (`level_number=0`, tags `[custom,sandbox]`, alvo rotação 0).
 - Seeds `ARC1.<base64url>.<crc>`: RLE de células + dims-base + ammo + checksum; `CustomSeedCodec.encode/decode`; limite 2048 chars; `decode` já valida hard.
+- Compartilhar (Android): `SeedSharer.share()` copia a seed (`DisplayServer.clipboard_set`) e abre a Sharesheet nativa pelo singleton v2 `ArcShare` (`addons/arc_share`, exige preset "Use Gradle Build" + build template `android/`); fora do Android o fallback é só a cópia. `CustomSeedCodec.extract_seed()` localiza o `ARC1.…` na mensagem colada na importação. **Deep links/App Links NÃO foram implementados**: exigiriam domínio verificado + hospedagem de `assetlinks.json` (infraestrutura alheia ao jogo) — decisão registrada: alternativa textual (a seed vai dentro da própria mensagem). Não re-investigar isso.
 - Fluxo: `levels → custom_levels (lista) → sandbox_editor ⇄ game-sandbox`; retorno preserva rascunho (`SandboxEditorState` + autosave com debounce). Exclusão em 2 toques.
 
 ## 6. Convenções de desenvolvimento
