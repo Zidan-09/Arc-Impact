@@ -26,10 +26,7 @@ const HINT_FADE := 0.4
 @onready var new_button: TextureButton = $Footer/NewButton
 @onready var import_button: TextureButton = $Footer/ImportButton
 @onready var hint: Label = $Hint
-@onready var import_dialog: AcceptDialog = $ImportDialog
-@onready var import_edit: TextEdit = $ImportDialog/VBox/ImportEdit
-@onready var import_hint: Label = $ImportDialog/VBox/ImportHint
-@onready var import_confirm: Button = $ImportDialog/VBox/ImportConfirm
+@onready var seed_edit: LineEdit = $SeedEdit
 
 var _hint_timer: float = 0.0
 var _levels: Array = []
@@ -42,7 +39,10 @@ func _ready() -> void:
 	home_button.pressed.connect(_on_home_pressed)
 	new_button.pressed.connect(_on_new_pressed)
 	import_button.pressed.connect(_on_import_pressed)
-	import_confirm.pressed.connect(_on_import_confirm)
+	seed_edit.text_submitted.connect(_on_import_submitted)
+	seed_edit.focus_exited.connect(_on_import_focus_exited)
+	seed_edit.editing_toggled.connect(_on_import_editing_toggled)
+	seed_edit.gui_input.connect(_on_seed_edit_gui_input)
 	_refresh()
 
 
@@ -222,44 +222,91 @@ func _on_share(level_id: String) -> void:
 
 func _on_import_pressed() -> void:
 	InterfaceSoundManager.select_sound()
-	# Prefill com a seed extraída da área de transferência: se o clipboard
-	# tiver a mensagem de desafio inteira, só a linha da seed interessa.
-	var clip := DisplayServer.clipboard_get()
-	var found := CustomSeedCodec.extract_seed(clip)
-	import_edit.text = found if not found.is_empty() else clip
-	import_hint.text = "Cole a seed ARC1… e confirme."
-	import_dialog.popup_centered()
+	# Campo inline no topo (o teclado do Android cobre o rodapé, então o campo
+	# precisa ficar na metade de cima da tela para continuar visível).
+	# Só preenche com o clipboard se o campo estiver vazio: assim uma tentativa
+	# rejeitada preserva o texto digitado para correção.
+	if seed_edit.text.is_empty() and DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		# Prefill com a seed extraída da área de transferência: se o clipboard
+		# tiver a mensagem de desafio inteira, só a linha da seed interessa.
+		var clip := DisplayServer.clipboard_get()
+		var found := CustomSeedCodec.extract_seed(clip)
+		seed_edit.text = found if not found.is_empty() else clip
+	seed_edit.visible = true
+	seed_edit.grab_focus()		# foco → teclado virtual (virtual_keyboard_show_on_focus)
+	seed_edit.edit()			# edit mode → garante o IME no Android
+	seed_edit.select_all()		# digitar/colar substitui o pré-preenchimento
+	# Garantia explícita da abertura do IME ao tocar em Importar.
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+		DisplayServer.virtual_keyboard_show(seed_edit.text)
 
 
-func _on_import_confirm() -> void:
-	# Aceita tanto a seed pura quanto a mensagem de desafio completa colada
-	# (extract_seed localiza o ARC1.…; decode valida checksum/formato).
-	var seed_text := CustomSeedCodec.extract_seed(import_edit.text)
+func _on_import_submitted(new_text: String) -> void:
+	# Enter no teclado: mesmo mecanismo do popup antigo — aceita a seed pura ou
+	# a mensagem de desafio completa (extract_seed localiza o ARC1.…; decode
+	# valida checksum/formato; SandboxValidator garante a composição).
+	var seed_text := CustomSeedCodec.extract_seed(new_text)
 	if seed_text.is_empty():
-		seed_text = import_edit.text
+		seed_text = new_text
 	var res: Dictionary = CustomSeedCodec.decode(seed_text)
 	if not bool(res.get("ok", false)):
 		InterfaceSoundManager.pluck()
-		import_hint.text = String(res.get("error", "seed inválida"))
+		# Rejeição: só o Hint amarelo (padrão da casa). O teclado desce para a
+		# mensagem não ficar coberta por ele; o campo fica aberto p/ correção.
+		DisplayServer.virtual_keyboard_hide()
+		_show_hint(String(res.get("error", "seed inválida")))
 		return
 	var lv: CustomLevel = res["level"]
 	# Seed válida mas composição inválida não entra no store (PLAN §7.4/§13.4).
 	var vres: Dictionary = SandboxValidator.validate(lv.to_grid(), lv.ammo)
 	if not bool(vres.get("ok", false)):
 		InterfaceSoundManager.pluck()
-		import_hint.text = "Seed válida, mas a fase é inválida: %s" % String(vres.get("message", "regras duras"))
+		DisplayServer.virtual_keyboard_hide()
+		_show_hint("Seed válida, mas a fase é inválida: %s" % String(vres.get("message", "regras duras")))
 		return
 	lv.name = "Importada %d" % (_levels.size() + 1)
 	if not CustomLevelStore.save_level(lv):
 		InterfaceSoundManager.pluck()
-		import_hint.text = "Limite de fases atingido (%d)" % CustomLevel.MAX_LEVELS
+		DisplayServer.virtual_keyboard_hide()
+		_show_hint("Limite de fases atingido (%d)" % CustomLevel.MAX_LEVELS)
 		return
-	import_dialog.hide()
+	_close_import_editor(true)
 	_refresh()
 	if String(res.get("note", "")) == "dims":
 		_show_hint("Fase importada: %s (%dx%d)" % [lv.name, lv.cols, lv.rows])
 	else:
 		_show_hint("Fase importada: %s" % lv.name)
+
+
+func _on_import_focus_exited() -> void:
+	# Toque fora do campo cancela a edição; o texto fica para a próxima tentativa.
+	_close_import_editor()
+
+
+func _on_import_editing_toggled(toggled_on: bool) -> void:
+	# ui_cancel (Esc/volta) sai do edit mode → mesmo cancelamento do foco.
+	if not toggled_on:
+		_close_import_editor()
+
+
+func _on_seed_edit_gui_input(event: InputEvent) -> void:
+	# A seta do teclado nativo esconde o IME sem tirar o foco do campo; como o
+	# foco não muda, o LineEdit não reabre sozinho — um toque reabre na hora.
+	if event is InputEventMouseButton and event.pressed and DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) and DisplayServer.virtual_keyboard_get_height() == 0:
+		DisplayServer.virtual_keyboard_show(seed_edit.text)
+
+
+func _close_import_editor(clear_text: bool = false) -> void:
+	# Esconde antes de soltar o foco: assim o focus_exited reentrante cai no
+	# guard e não reexecuta. Desfocar/esconder fecha o teclado no Android.
+	if not seed_edit.visible:
+		return
+	seed_edit.visible = false
+	seed_edit.unedit()
+	seed_edit.release_focus()
+	DisplayServer.virtual_keyboard_hide()
+	if clear_text:
+		seed_edit.text = ""
 
 
 func _on_delete(level_id: String) -> void:

@@ -74,8 +74,9 @@ Derrota/retry recarrega a **mesma** fase (não regenera).
   abre direto a **Sharesheet nativa do Android** com a mensagem de desafio
   pré-preenchida (plugin `ArcShare`, `addons/arc_share`) — sem popup.
   Fora do Android o fallback é só a cópia.
-- **IMPORTAR SEED** (lista): cola a seed — ou a mensagem de desafio
-  inteira, de onde a seed é extraída automaticamente — e confirma.
+- **IMPORTAR SEED** (lista): abre um campo no topo com o teclado
+  virtual — cole a seed (ou a mensagem de desafio inteira, de onde a
+  seed é extraída automaticamente) e pressione **Enter** para importar.
   Seeds inválidas (lixo, cortada, checksum errado, versão
   futura, fase inválida) são **rejeitadas com mensagem específica** —
   nada é salvo.

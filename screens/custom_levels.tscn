@@ -11,6 +11,38 @@
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/inactive_import.png" id="10_import"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/custom/active_import.png" id="11_import_active"]
 
+[sub_resource type="StyleBoxFlat" id="seed_edit_normal"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.08, 0.05, 0.13, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.851, 0.275, 0.937, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="seed_edit_focus"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.08, 0.05, 0.13, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.133, 0.827, 0.933, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [node name="CustomLevels" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -175,6 +207,26 @@ ignore_texture_size = true
 stretch_mode = 5
 tooltip_text = "Importar fase por seed"
 
+[node name="SeedEdit" type="LineEdit" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 60.0
+offset_top = 116.0
+offset_right = -60.0
+offset_bottom = 180.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 0
+placeholder_text = "Cole ou digite a seed ARC1…"
+keep_editing_on_text_submit = true
+theme_override_colors/font_color = Color(0.95, 0.9, 1, 1)
+theme_override_colors/font_placeholder_color = Color(0.95, 0.9, 1, 0.45)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/focus = SubResource("seed_edit_focus")
+theme_override_styles/normal = SubResource("seed_edit_normal")
+
 [node name="Hint" type="Label" parent="."]
 visible = false
 layout_mode = 1
@@ -198,23 +250,3 @@ theme_override_font_sizes/font_size = 20
 text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="ImportDialog" type="AcceptDialog" parent="."]
-title = "Importar seed"
-min_size = Vector2i(560, 300)
-
-[node name="VBox" type="VBoxContainer" parent="ImportDialog"]
-theme_override_constants/separation = 8
-
-[node name="ImportEdit" type="TextEdit" parent="ImportDialog/VBox"]
-custom_minimum_size = Vector2(520, 120)
-placeholder_text = "Cole a seed ARC1… aqui"
-
-[node name="ImportConfirm" type="Button" parent="ImportDialog/VBox"]
-layout_mode = 2
-focus_mode = 0
-text = "IMPORTAR"
-
-[node name="ImportHint" type="Label" parent="ImportDialog/VBox"]
-layout_mode = 2
-text = ""
