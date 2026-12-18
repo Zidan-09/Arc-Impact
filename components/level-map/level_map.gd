@@ -45,6 +45,7 @@ var _nodes: Dictionary = {}
 var _pool: Array = []
 var _loaded_min := 0
 var _loaded_max := -1
+var _stars_by_level: Dictionary = {}
 
 
 func _ready() -> void:
@@ -56,8 +57,9 @@ func _ready() -> void:
 
 ## Prepara a trilha para uma sessão e a posiciona na região da fase
 ## atual. Assíncrono: `await map.setup(fase)`.
-func setup(current_level: int) -> void:
+func setup(current_level: int, stars_by_level: Dictionary = {}) -> void:
 	frontier = maxi(current_level, 1)
+	_stars_by_level = stars_by_level.duplicate()
 	last_level = maxi(frontier + LOOKAHEAD_LEVELS, CAP_LEVELS)
 	_update_track_size()
 	_refresh_window()
@@ -182,7 +184,7 @@ func _create(level: int) -> LevelNode:
 	track.add_child(node)
 	node.size = NODE_SIZE
 	_place(node, level)
-	node.setup(level, _state_for(level))
+	node.setup(level, _state_for(level), int(_stars_by_level.get(level, 0)))
 	return node
 
 

@@ -78,6 +78,7 @@ func hit(bullet: RigidBody2D, impact_position: Vector2 = Vector2.INF) -> void:
 		_spawn_shards(shatter_velocity, impact_position)
 
 	sprite.hide()
+	notify_destroyed()
 	queue_free()
 
 

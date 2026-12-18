@@ -1,4 +1,6 @@
 class_name LevelDefinition extends Resource
+const ScoreProfileScript := preload("res://components/score/score_profile.gd")
+const ScoreProfileFactoryScript := preload("res://components/score/score_profile_factory.gd")
 ## Representação completa de uma fase em dados puros e serializáveis
 ## (docs/plan.md, Etapa 1). Tudo que o LevelBuilder precisa para
 ## reconstruir a fase; mesma seed + mesma versão do gerador => mesmo
@@ -34,6 +36,9 @@ const GENERATOR_VERSION: int = 3 # v3: grade discreta intencional (GridLevelGene
 @export var floors: Array[FloorDefinition] = []
 @export var structures: Array[StructureDefinition] = []
 @export var composition_tags: Array[StringName] = []
+## Perfil de pontuação congelado junto com os dados da fase. RefCounted não
+## entra no inspector, mas é serializado pelo dicionário como a SolutionRecord.
+var score_profile = null
 
 ## Preenchido pelo solver (Etapa 5); nulo até lá. Mantido fora do
 ## @export porque SolutionRecord é RefCounted, não Resource.
@@ -78,6 +83,7 @@ func to_dict() -> Dictionary:
 		"floors": floor_dicts,
 		"structures": structure_dicts,
 		"composition_tags": tag_strings,
+		"score_profile": score_profile.to_dict() if score_profile != null else {},
 		"solution": solution.to_dict() if solution != null else {},
 	}
 
@@ -129,6 +135,14 @@ static func from_dict(data: Dictionary) -> LevelDefinition:
 	def.composition_tags.clear()
 	for tag in Array(data.get("composition_tags", [])):
 		def.composition_tags.append(StringName(str(tag)))
+	var profile_data: Dictionary = data.get("score_profile", {})
+	if not profile_data.is_empty():
+		def.score_profile = ScoreProfileScript.from_dict(profile_data)
+	else:
+		# Defs antigas continuam reproduzíveis e ganham um perfil derivado
+		# exclusivamente das tags já serializadas.
+		var archetype: StringName = def.composition_tags[0] if not def.composition_tags.is_empty() else &"bunker"
+		def.score_profile = ScoreProfileFactoryScript.for_level(archetype, def.ammo, def.level_number == 0)
 	var solution_data: Dictionary = data.get("solution", {})
 	def.solution = SolutionRecord.from_dict(solution_data) if not solution_data.is_empty() else null
 	return def

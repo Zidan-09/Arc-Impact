@@ -1,6 +1,18 @@
 class_name Obstacle
 extends StaticBody2D
 
+signal destroyed(obstacle_id: String, kind: StringName)
+
+## Identidade da definição que originou este Node. LevelBuilder a preenche
+## antes do add_child para que a pontuação nunca dependa do nome do Node.
+var definition_id: String = ""
+var definition_kind: StringName = &""
+
+
+func notify_destroyed() -> void:
+	if not definition_id.is_empty() and definition_kind != &"":
+		destroyed.emit(definition_id, definition_kind)
+
 @export_range(1.0, 1.5, 0.01)
 var hit_scale: float = 1.08
 

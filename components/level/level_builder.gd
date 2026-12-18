@@ -77,6 +77,9 @@ func build(world: Node2D, def: LevelDefinition) -> Dictionary:
 			push_warning("LevelBuilder: kind '%s' ignorado." % String(obstacle.kind))
 			continue
 		var node := MaterialRules.scene_for(obstacle.kind).instantiate() as Node2D
+		if node is Obstacle:
+			(node as Obstacle).definition_id = obstacle.id
+			(node as Obstacle).definition_kind = obstacle.kind
 		node.position = obstacle.position
 		node.rotation_degrees = obstacle.rotation_degrees
 		node.scale = obstacle.scale

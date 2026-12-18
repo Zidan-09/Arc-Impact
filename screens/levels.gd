@@ -13,6 +13,7 @@ const GAME_SCENE := "res://screens/game.tscn"
 const HOME_SCENE := "res://screens/home.tscn"
 const LEVELS_SCENE := "res://screens/levels.tscn"
 const CUSTOM_LIST_SCENE := "res://screens/custom_levels.tscn"
+const ScoreProgressStoreScript := preload("res://components/score/score_progress_store.gd")
 ## Duração do aviso de fase bloqueada (s) e início do fade.
 const HINT_DURATION := 1.6
 const HINT_FADE := 0.4
@@ -32,9 +33,13 @@ func _ready() -> void:
 	map.level_selected.connect(_on_level_selected)
 	map.blocked_selected.connect(_on_blocked_selected)
 	var progress: Dictionary = SaveManager.load_progress()
+	var score_records := ScoreProgressStoreScript.load_all()
+	var stars_by_level: Dictionary = {}
+	for key in score_records:
+		stars_by_level[int(key)] = int(Dictionary(score_records[key]).get("best_stars", 0))
 	subtitle.text = "Progresso: fase %d" % int(progress["level"])
 	await _wait_for_layout()
-	await map.setup(int(progress["level"]))
+	await map.setup(int(progress["level"]), stars_by_level)
 
 
 ## Espera o primeiro layout da tela antes de medir/rolar o mapa.

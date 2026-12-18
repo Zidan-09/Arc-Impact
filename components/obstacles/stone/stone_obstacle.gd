@@ -74,6 +74,7 @@ func hit(bullet: RigidBody2D, impact_position: Vector2 = Vector2.INF) -> void:
 		if is_instance_valid(bullet):
 			bullet.linear_velocity = retained
 		if is_instance_valid(self):
+			notify_destroyed()
 			queue_free()
 		return
 	super.hit(bullet, impact_position)

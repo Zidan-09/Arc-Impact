@@ -1,5 +1,8 @@
 class_name Bullet
 extends RigidBody2D
+## Evento semântico para sistemas observadores (pontuação). Só sai do CCD
+## depois de o contato sólido ter sido confirmado e o bounce aplicado.
+signal ricochet_confirmed(bullet: Bullet, surface: Node, surface_kind: StringName, physics_frame: int)
 ## Projétil do canhão — fonte única de verdade (docs/plan.md §5 item 2):
 ## - Corpo: CircleShape2D raio 57.717 (valor-base em `bullet.tscn`;
 ##   x escala canônica 0.16 do canhão = ~9.2px, o calibre calibrado;
@@ -531,6 +534,10 @@ func _route_contact_hits(contact: Dictionary) -> void:
 		# antes de qualquer impacto.
 		if not node is Target:
 			_play_impact_sound(_impact_material(node))
+		# O canhão também tem paredes físicas, mas não é uma superfície da
+		# fase. Score só observa piso/obstáculos montados e o contorno.
+		if node.is_in_group("level_spawned") or node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
+			ricochet_confirmed.emit(self, node, _score_surface_kind(node), Engine.get_physics_frames())
 		var id := node.get_instance_id()
 		if _notified_ids.has(id):
 			continue
@@ -635,6 +642,18 @@ func _impact_material(node: Node) -> StringName:
 	if node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
 		return ObstacleDefinition.KIND_METAL
 	return ImpactTextManager.KIND_FLOOR
+
+
+## Chave separada do material de feedback: barreiras continuam soando como
+## metal, porém recebem peso próprio no perfil de pontuação.
+func _score_surface_kind(node: Node) -> StringName:
+	if node.is_in_group(LevelBuilder.BOUNDARY_GROUP):
+		return &"boundary"
+	if node is StoneObstacle:
+		return &"stone"
+	if node is MetalObstacle:
+		return &"metal"
+	return &"floor"
 
 
 ## Ponto único de criação da onomatopeia: delega ao gerenciador

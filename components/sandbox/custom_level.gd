@@ -1,4 +1,5 @@
 class_name CustomLevel extends RefCounted
+const ScoreProfileFactoryScript := preload("res://components/score/score_profile_factory.gd")
 ## Fase personalizada do Sandbox em dados puros (docs/PLAN.md §6).
 ## Sem RNG, sem Nodes: só a grade lógica + metadados. A conversão para
 ## execução ([method to_level_definition]) replica `GridLevelGenerator.to_def`
@@ -232,6 +233,7 @@ func to_level_definition() -> LevelDefinition:
 	def.target.exception = false
 	var tags: Array[StringName] = [&"custom", &"sandbox"]
 	def.composition_tags = tags
+	def.score_profile = ScoreProfileFactoryScript.for_level(&"sandbox", def.ammo, true)
 	return def
 
 

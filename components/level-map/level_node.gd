@@ -43,6 +43,7 @@ const BACKING_FILL := Color(0.02, 0.02, 0.06, 0.85)
 
 var level := 1
 var state: int = State.LOCKED
+var stars := 0
 
 var _pressing := false
 var _hovered := false
@@ -57,9 +58,10 @@ func _ready() -> void:
 
 ## Reconfigura o nó para uma fase. Chamado pelo mapa a cada criação ou
 ## reutilização do pool.
-func setup(new_level: int, new_state: int) -> void:
+func setup(new_level: int, new_state: int, new_stars: int = 0) -> void:
 	level = new_level
 	state = new_state
+	stars = clampi(new_stars, 0, 3)
 	# PASS: o arrasto/toque continua subindo até o ScrollContainer,
 	# permitindo rolar o mapa começando sobre um nó.
 	mouse_filter = Control.MOUSE_FILTER_PASS
@@ -137,6 +139,8 @@ func _draw() -> void:
 			_paint(c, r, 0.0, LOCKED_FILL, LOCKED_LINE, 3.0)
 			_draw_lock(c, r)
 	_draw_number(c)
+	if state == State.DONE and stars > 0:
+		_draw_stars(c, r)
 	if state == State.CURRENT:
 		_draw_current_tag(c)
 
@@ -230,6 +234,14 @@ func _draw_current_tag(c: Vector2) -> void:
 		fs,
 		CURRENT_LINE
 	)
+
+
+func _draw_stars(c: Vector2, r: float) -> void:
+	var text := "★".repeat(stars) + "☆".repeat(3 - stars)
+	var fs := 10
+	var w := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string_outline(FONT, Vector2(c.x - w * 0.5, c.y + r * 0.64), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, BACKING_FILL)
+	draw_string(FONT, Vector2(c.x - w * 0.5, c.y + r * 0.64), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, CURRENT_LINE)
 
 
 ## Tamanho da fonte por quantidade de dígitos (Press Start 2P é

@@ -1,6 +1,8 @@
 class_name Cannon
 extends Node2D
 
+signal bullet_fired(bullet: Bullet)
+
 @export_range(-20.0, 90.0, 1.0)
 var min_angle: float = -20.0
 
@@ -153,6 +155,7 @@ func shoot(power: float = 1.0) -> void:
 	var muzzle_state := get_muzzle_state()
 	bullet.position = spawn_parent.to_local(muzzle_state["origin"])
 	spawn_parent.add_child(bullet)
+	bullet_fired.emit(bullet)
 
 	var direction: Vector2 = muzzle_state["direction"]
 	bullet.linear_velocity = direction * base_shot_speed * clampf(power, 0.0, 1.0)

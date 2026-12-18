@@ -1,4 +1,5 @@
 class_name GridLevelGenerator extends RefCounted
+const ScoreProfileFactoryScript := preload("res://components/score/score_profile_factory.gd")
 ## Gerador procedural em grade discreta (substitui por completo a lógica
 ## anterior de composição/arquétipos-places/solver).
 ##
@@ -700,6 +701,7 @@ static func to_def(grid: GridState, seed_value: int, level_number: int, ammo: in
 	def.target.exception = grid.archetype == ARCH_RICOCHET or grid.archetype == ARCH_MAZE
 	var tags: Array[StringName] = [grid.archetype, &"grid"]
 	def.composition_tags = tags
+	def.score_profile = ScoreProfileFactoryScript.for_level(grid.archetype, ammo)
 	return def
 
 

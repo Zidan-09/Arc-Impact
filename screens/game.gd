@@ -4,6 +4,10 @@ const END_DELAY := 8.0
 const DEFAULT_SEED := 1
 ## Tela de fases (mapa de progressão) aberta pelo botão do popup de pausa.
 const LEVELS_SCENE := "res://screens/levels.tscn"
+const ScoreTrackerScript := preload("res://components/score/score_tracker.gd")
+const ScoreProfileScript := preload("res://components/score/score_profile.gd")
+const ScoreProfileFactoryScript := preload("res://components/score/score_profile_factory.gd")
+const ScoreProgressStoreScript := preload("res://components/score/score_progress_store.gd")
 
 ## Grupos transitórios da fase: projéteis, rastros, shards e onomatopeias
 ## de impacto. Nenhum pode sobreviver à troca de fase — uma bala/shard
@@ -70,6 +74,7 @@ var ammo_total := 0
 var ammo_left := 0
 var game_over := true
 var won := false
+var score_tracker = null
 
 var _loading := false
 var _awaiting_end := false
@@ -105,6 +110,7 @@ func _ready() -> void:
 	# várias proporções de tela.
 	game_camera.set_view_area(world_hit_area)
 	cannon.bullet_container = level_node
+	cannon.bullet_fired.connect(_on_bullet_fired)
 	cannon.current_power = power_slider.power
 	power_slider.power_changed.connect(_on_power_changed)
 	victory_popup.home_pressed.connect(_on_popup_home)
@@ -253,6 +259,13 @@ func _mount_def(def: LevelDefinition, new_level_number: int, is_sandbox: bool) -
 		await _fail_load()
 		return
 	current_def = def
+	var profile = def.score_profile
+	if profile == null:
+		var archetype: StringName = def.composition_tags[0] if not def.composition_tags.is_empty() else &"bunker"
+		profile = ScoreProfileFactoryScript.for_level(archetype, def.ammo, is_sandbox)
+	score_tracker = ScoreTrackerScript.new(profile)
+	score_tracker.score_changed.connect(_on_score_changed)
+	hud.set_score(0)
 	# Pose do canhão pela composição (Etapa 7): altura variável sobre o
 	# apoio do Floor; a bala reescala junto via apply_cannon_scale.
 	# Aplicada AQUI, ainda atrás do véu — quando ele abrir, o canhão
@@ -262,6 +275,9 @@ func _mount_def(def: LevelDefinition, new_level_number: int, is_sandbox: bool) -
 	ammo_total = def.ammo
 	ammo_left = def.ammo
 	current_target = built["target"] as Target
+	for obstacle in built.get("obstacles", []):
+		if obstacle is Obstacle:
+			(obstacle as Obstacle).destroyed.connect(_on_obstacle_destroyed)
 	if current_target != null:
 		current_target.target_hit.connect(_on_target_hit)
 	_update_camera_bounds()
@@ -430,23 +446,57 @@ func _on_target_hit(_body: Bullet) -> void:
 	won = true
 	game_over = true
 	_awaiting_end = false
+	var result = _close_score_victory()
 	if sandbox_mode and sandbox_def != null:
 		# Sandbox NUNCA escreve no save (PLAN §3/§15): vitória de teste
 		# não avança campanha, não aparece no mapa.
-		victory_popup.show_sandbox_popup(0, ammo_left)
+		victory_popup.show_sandbox_result(result)
 		return
 	# Persiste imediatamente na vitória (antes de qualquer transição):
 	# fechar o jogo aqui não pode perder o avanço. Vitória numa fase
 	# antiga (replay pela tela Levels) vira no-op: o SaveManager nunca
 	# regride o progresso máximo já gravado.
 	SaveManager.save_progress(level_number + 1, current_seed + 1)
-	victory_popup.show_popup(0, ammo_left)
+	var record := ScoreProgressStoreScript.record_best(level_number, result.total_score, result.stars)
+	victory_popup.show_result(result, record)
 
 
 func _defeat() -> void:
 	game_over = true
 	_awaiting_end = false
-	victory_popup.show_defeat_popup(0, ammo_left)
+	var result = _close_score_defeat()
+	victory_popup.show_defeat_result(result)
+
+
+func _on_bullet_fired(bullet: Bullet) -> void:
+	if score_tracker != null and is_instance_valid(bullet):
+		bullet.ricochet_confirmed.connect(_on_bullet_ricochet)
+
+
+func _on_bullet_ricochet(bullet: Bullet, surface: Node, surface_kind: StringName, physics_frame: int) -> void:
+	if score_tracker != null and is_instance_valid(bullet) and is_instance_valid(surface):
+		score_tracker.record_ricochet(bullet.get_instance_id(), surface.get_instance_id(), surface_kind, physics_frame)
+
+
+func _on_obstacle_destroyed(obstacle_id: String, kind: StringName) -> void:
+	if score_tracker != null:
+		score_tracker.record_destroyed(obstacle_id, kind)
+
+
+func _on_score_changed(score: int) -> void:
+	hud.set_score(score)
+
+
+func _close_score_victory():
+	if score_tracker == null:
+		score_tracker = ScoreTrackerScript.new(ScoreProfileScript.new())
+	return score_tracker.close_victory(ammo_total, ammo_left)
+
+
+func _close_score_defeat():
+	if score_tracker == null:
+		score_tracker = ScoreTrackerScript.new(ScoreProfileScript.new())
+	return score_tracker.close_defeat(ammo_total, ammo_left)
 
 
 func _on_power_changed(value: float) -> void:
@@ -569,7 +619,8 @@ func _on_pause_pressed() -> void:
 		return
 	_is_paused = true
 	get_tree().paused = true
-	victory_popup.show_pause_popup(0, ammo_left, sandbox_mode and sandbox_def != null)
+	var current_score = score_tracker.result.total_score if score_tracker != null else 0
+	victory_popup.show_pause_popup(current_score, ammo_left, sandbox_mode and sandbox_def != null)
 
 
 func resume_game() -> void:
