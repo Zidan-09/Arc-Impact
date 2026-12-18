@@ -10,8 +10,12 @@ const LEVELS_SCENE := "res://screens/levels.tscn"
 const EDITOR_SCENE := "res://screens/sandbox_editor.tscn"
 const DELETE_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_delete.png")
 const DELETE_PRESSED := preload("res://assets/sprite/buttons/custom/active_delete.png")
-const EDIT_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_edit.png")
-const EDIT_PRESSED := preload("res://assets/sprite/buttons/custom/active_edit.png")
+const EDIT_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_big_edit.png")
+const EDIT_PRESSED := preload("res://assets/sprite/buttons/custom/active_big_edit.png")
+const TEST_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_test.png")
+const TEST_PRESSED := preload("res://assets/sprite/buttons/custom/active_test.png")
+const SHARE_NORMAL := preload("res://assets/sprite/buttons/custom/inactive_share.png")
+const SHARE_PRESSED := preload("res://assets/sprite/buttons/custom/active_share.png")
 const HINT_DURATION := 1.6
 const HINT_FADE := 0.4
 
@@ -88,24 +92,42 @@ func _make_card(lv: CustomLevel) -> Control:
 	detail.text = "munição %d · %dx%d" % [lv.ammo, lv.cols, lv.rows]
 	detail.add_theme_font_size_override("font_size", 14)
 	info.add_child(detail)
-	# Edição usa o sprite de lápis (active/inactive) em vez do texto.
+	# Edição usa o sprite próprio (inactive/active) com "EDITAR" desenhado,
+	# no mesmo estilo do Testar — só nesta tela (game-popup mantém o lápis).
 	var edit := TextureButton.new()
 	edit.texture_normal = EDIT_NORMAL
 	edit.texture_pressed = EDIT_PRESSED
 	edit.ignore_texture_size = true
 	edit.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	edit.custom_minimum_size = Vector2(44, 44)
+	edit.custom_minimum_size = Vector2(96, 44)
 	edit.focus_mode = Control.FOCUS_NONE
 	edit.tooltip_text = "Editar fase"
 	edit.pressed.connect(Callable(self, "_on_edit").bind(lv.id))
 	row.add_child(edit)
-	for spec in [["Testar", "_on_test"], ["Seed", "_on_seed"]]:
-		var b := Button.new()
-		b.text = spec[0]
-		b.focus_mode = Control.FOCUS_NONE
-		var cb := Callable(self, spec[1]).bind(lv.id)
-		b.pressed.connect(cb)
-		row.add_child(b)
+	# Testar usa o sprite próprio (inactive/active) no mesmo estilo dos demais
+	# botões da tela — o texto "TESTAR" já vem desenhado no sprite.
+	var test := TextureButton.new()
+	test.texture_normal = TEST_NORMAL
+	test.texture_pressed = TEST_PRESSED
+	test.ignore_texture_size = true
+	test.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	test.custom_minimum_size = Vector2(96, 44)
+	test.focus_mode = Control.FOCUS_NONE
+	test.tooltip_text = "Testar fase"
+	test.pressed.connect(Callable(self, "_on_test").bind(lv.id))
+	row.add_child(test)
+	# Compartilhar usa o sprite próprio (inactive/active) com "COMPARTILHAR"
+	# desenhado — mesma função do antigo botão "Seed" (abre a seed p/ copiar).
+	var share := TextureButton.new()
+	share.texture_normal = SHARE_NORMAL
+	share.texture_pressed = SHARE_PRESSED
+	share.ignore_texture_size = true
+	share.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	share.custom_minimum_size = Vector2(96, 44)
+	share.focus_mode = Control.FOCUS_NONE
+	share.tooltip_text = "Compartilhar seed"
+	share.pressed.connect(Callable(self, "_on_seed").bind(lv.id))
+	row.add_child(share)
 	# Exclusão usa o sprite de lixeira (active/inactive) em vez do "X" texto.
 	var del := TextureButton.new()
 	del.texture_normal = DELETE_NORMAL
