@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://screens/custom_levels.gd" id="1_custom"]
-[ext_resource type="PackedScene" path="res://components/background/levels/Background.tscn" id="2_bg"]
+[ext_resource type="PackedScene" path="res://components/environment/background/levels/Background.tscn" id="2_bg"]
 [ext_resource type="Texture2D" uid="uid://bwc6xl7wswm5i" path="res://assets/sprite/buttons/game-popup/inactive_home.png" id="4_home"]
 [ext_resource type="Texture2D" uid="uid://du6g32oa56xkt" path="res://assets/sprite/buttons/game-popup/active_home.png" id="5_home_active"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="6_back"]

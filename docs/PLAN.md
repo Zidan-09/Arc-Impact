@@ -28,7 +28,7 @@ ammo_left é a fonte confiável para o bônus:
 
 ### Colisões e ricochetes
 
-components/bullet/bullet.gd (components/bullet/bullet.gd) é o roteador central de impactos:
+components/gameplay/bullet/bullet.gd (components/gameplay/bullet/bullet.gd) é o roteador central de impactos:
 
 - Executa CCD manual com cast_motion, sondagem de sólidos e raycasts.
 - Resolve o ricochete de sólidos em _apply_solid_bounce.
@@ -49,17 +49,17 @@ Superfícies atuais:
 
 As classes relevantes são:
 
-- Obstacle (components/obstacles/obstacle.gd): base de pedra/metal, com animação de hit.
-- GlassObstacle (components/obstacles/glass/glass_obstacle.gd): quebra no primeiro impacto e faz queue_free().
-- StoneObstacle (components/obstacles/stone/stone_obstacle.gd): começa com stoneLife = 2; o primeiro hit racha, o segundo destrói.
-- MetalObstacle (components/obstacles/metal/metal_obstacle.gd): nunca é destruído.
-- MaterialRules (components/level/material_rules.gd): já é a fonte correta de HP e comportamento por material.
+- Obstacle (components/gameplay/obstacles/obstacle.gd): base de pedra/metal, com animação de hit.
+- GlassObstacle (components/gameplay/obstacles/glass/glass_obstacle.gd): quebra no primeiro impacto e faz queue_free().
+- StoneObstacle (components/gameplay/obstacles/stone/stone_obstacle.gd): começa com stoneLife = 2; o primeiro hit racha, o segundo destrói.
+- MetalObstacle (components/gameplay/obstacles/metal/metal_obstacle.gd): nunca é destruído.
+- MaterialRules (components/systems/level/material_rules.gd): já é a fonte correta de HP e comportamento por material.
 
 Não há sinal de “obstáculo destruído” hoje. Contar por queue_free, por shards ou por saída da árvore seria frágil e pode confundir limpeza de fase com destruição real.
 
 ### Dados de fase e geração
 
-LevelDefinition (components/level/level_definition.gd) contém todos os dados determinísticos da fase: munição, obstáculos, pisos, tags composicionais e solução do solver.
+LevelDefinition (components/systems/level/level_definition.gd) contém todos os dados determinísticos da fase: munição, obstáculos, pisos, tags composicionais e solução do solver.
 
 Cada ObstacleDefinition já tem:
 
@@ -81,7 +81,7 @@ Importante: a vitória atual sempre é “acertar o alvo”. Não existe condiç
 
 ### Fases personalizadas
 
-CustomLevel.to_level_definition() (components/sandbox/custom_level.gd) cria uma LevelDefinition com:
+CustomLevel.to_level_definition() (components/systems/sandbox/custom_level.gd) cria uma LevelDefinition com:
 
 - level_number = 0;
 - tags custom e sandbox;
@@ -93,24 +93,24 @@ Essa separação já é suficiente para compartilhar a contagem de pontos e excl
 
 ### Persistência e mapa
 
-SaveManager (components/save/save_manager.gd) persiste somente:
+SaveManager (components/systems/save/save_manager.gd) persiste somente:
 
 {"version": 1, "level": 1, "seed": 1}
 
 Ele reescreve o arquivo com esse formato; portanto, resultados de pontuação não devem ser acrescentados informalmente a save.json, pois seriam descartados por futuras gravações de progresso.
 
-O mapa de fases em components/level-map (components/level-map) possui apenas os estados bloqueada, atual e concluída. Ainda não representa estrelas.
+O mapa de fases em components/ui/level-map (components/ui/level-map) possui apenas os estados bloqueada, atual e concluída. Ainda não representa estrelas.
 
 ### UI atual
 
-- components/hud/hud.tscn (components/hud/hud.tscn) já tem Pontos: 0.
-- components/game-popup/GamePopup.tscn (components/game-popup/GamePopup.tscn) já mostra score e munição, mas não detalha categorias nem estrelas.
-- GamePopup (components/game-popup/game_popup.gd) possui variações corretas para vitória, derrota, pausa e Sandbox.
+- components/ui/hud/hud.tscn (components/ui/hud/hud.tscn) já tem Pontos: 0.
+- components/ui/game-popup/GamePopup.tscn (components/ui/game-popup/GamePopup.tscn) já mostra score e munição, mas não detalha categorias nem estrelas.
+- GamePopup (components/ui/game-popup/game_popup.gd) possui variações corretas para vitória, derrota, pausa e Sandbox.
 - O HUD atualmente oculta score no Sandbox; isso deve mudar, pois o requisito pede pontuação também em fases personalizadas.
 
 ## 2. Arquitetura proposta
 
-Criar um domínio isolado em components/score/:
+Criar um domínio isolado em components/systems/score/:
 
 | Novo arquivo | Responsabilidade |
 |---|---|
@@ -201,7 +201,7 @@ A seleção de perfil será feita quando a LevelDefinition é produzida, nunca e
 
 ### Procedural
 
-Modificar GridLevelGenerator.to_def() (components/level/grid/grid_level_generator.gd) para preencher def.score_profile a partir do arquétipo que já entra em composition_tags.
+Modificar GridLevelGenerator.to_def() (components/systems/level/grid/grid_level_generator.gd) para preencher def.score_profile a partir do arquétipo que já entra em composition_tags.
 
 Mapeamento inicial obrigatório:
 
@@ -353,7 +353,7 @@ Regras:
 - Arquivo ausente, vazio ou corrompido resulta em recordes vazios.
 - Escrita usa o mesmo protocolo atômico tmp → bak → rename já adotado pelos stores existentes.
 
-O reset de progresso deve resetar também score_progress.json, para não deixar estrelas de uma campanha anterior associadas a um mapa reiniciado. Isso altera components/reset-button/reset_button.gd (components/reset-button/reset_button.gd), que atualmente só chama SaveManager.reset_progress().
+O reset de progresso deve resetar também score_progress.json, para não deixar estrelas de uma campanha anterior associadas a um mapa reiniciado. Isso altera components/ui/buttons/reset-button/reset_button.gd (components/ui/buttons/reset-button/reset_button.gd), que atualmente só chama SaveManager.reset_progress().
 
 ## 9. Interface
 
@@ -407,21 +407,21 @@ screens/levels.gd (screens/levels.gd) deverá carregar ScoreProgressStore uma ve
 | Arquivo existente | Mudança |
 |---|---|
 | screens/game.gd | Criar/resetar tracker por tentativa; conectar sinais; atualizar HUD; fechar resultado em vitória/derrota; persistir somente campanha; passar resultado ao popup. |
-| components/bullet/bullet.gd | Expor evento semântico de ricochete confirmado, sem alterar a física/CCD. |
-| components/obstacles/obstacle.gd | Adicionar ID/tipo de definição e sinal de destruição. |
-| components/obstacles/glass/glass_obstacle.gd | Emitir destruição única antes de liberar o nó. |
-| components/obstacles/stone/stone_obstacle.gd | Emitir destruição somente no segundo impacto. |
-| components/level/level_builder.gd | Copiar ID/tipo de ObstacleDefinition para a instância. |
-| components/level/level_definition.gd | Serializar/deserializar ScoreProfile com fallback compatível. |
-| components/level/grid/grid_level_generator.gd | Atribuir perfil e limites à definição gerada. |
-| components/level/difficulty_table.gd | Expor parâmetros-base de scoring por banda, se a fábrica de perfis usar dados de banda. |
-| components/sandbox/custom_level.gd | Atribuir perfil sandbox, sem thresholds de estrelas. |
-| components/hud/hud.gd e hud.tscn | Atualização event-driven do score e visibilidade correta no Sandbox. |
-| components/game-popup/game_popup.gd e GamePopup.tscn | Aceitar ScoreResult, exibir subtotais, estrelas e recordes. |
-| components/level-map/level_map.gd | Repassar estrelas para nós renderizados. |
-| components/level-map/level_node.gd | Desenhar até três estrelas sem alterar os estados de bloqueio. |
+| components/gameplay/bullet/bullet.gd | Expor evento semântico de ricochete confirmado, sem alterar a física/CCD. |
+| components/gameplay/obstacles/obstacle.gd | Adicionar ID/tipo de definição e sinal de destruição. |
+| components/gameplay/obstacles/glass/glass_obstacle.gd | Emitir destruição única antes de liberar o nó. |
+| components/gameplay/obstacles/stone/stone_obstacle.gd | Emitir destruição somente no segundo impacto. |
+| components/systems/level/level_builder.gd | Copiar ID/tipo de ObstacleDefinition para a instância. |
+| components/systems/level/level_definition.gd | Serializar/deserializar ScoreProfile com fallback compatível. |
+| components/systems/level/grid/grid_level_generator.gd | Atribuir perfil e limites à definição gerada. |
+| components/systems/level/difficulty_table.gd | Expor parâmetros-base de scoring por banda, se a fábrica de perfis usar dados de banda. |
+| components/systems/sandbox/custom_level.gd | Atribuir perfil sandbox, sem thresholds de estrelas. |
+| components/ui/hud/hud.gd e hud.tscn | Atualização event-driven do score e visibilidade correta no Sandbox. |
+| components/ui/game-popup/game_popup.gd e GamePopup.tscn | Aceitar ScoreResult, exibir subtotais, estrelas e recordes. |
+| components/ui/level-map/level_map.gd | Repassar estrelas para nós renderizados. |
+| components/ui/level-map/level_node.gd | Desenhar até três estrelas sem alterar os estados de bloqueio. |
 | screens/levels.gd | Carregar resultados persistidos para o mapa. |
-| components/reset-button/reset_button.gd | Resetar também resultados de campanha. |
+| components/ui/buttons/reset-button/reset_button.gd | Resetar também resultados de campanha. |
 | Testes existentes de popup, save, level data e mapa | Atualizar assinaturas e cenários afetados. |
 
 ## 11. Etapas de implementação

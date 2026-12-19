@@ -185,7 +185,7 @@ func _refresh_all() -> void:
 ## ok e mensagem do status/TESTAR saem na hora. NUNCA roda sample_arcs aqui:
 ## a simulação balística (~19ms no desktop, várias vezes mais no Android)
 ## rodava dentro do handler de toque a CADA célula e, em arrastos, várias
-## vezes por frame (gargalo medido em components/sandbox/tests/sandbox_perf_probe.gd).
+## vezes por frame (gargalo medido em components/systems/sandbox/tests/sandbox_perf_probe.gd).
 func _revalidate() -> void:
 	var res := SandboxValidator.validate_hard(_grid)
 	_apply_status(res)

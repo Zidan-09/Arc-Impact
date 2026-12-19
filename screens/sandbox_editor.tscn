@@ -1,9 +1,9 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://screens/sandbox_editor.gd" id="1_editor"]
-[ext_resource type="Script" path="res://components/sandbox/sandbox_grid_view.gd" id="2_gridview"]
-[ext_resource type="Script" path="res://components/camera/game_camera.gd" id="3_camera"]
-[ext_resource type="PackedScene" path="res://components/background/levels/Background.tscn" id="4_bg"]
+[ext_resource type="Script" path="res://components/systems/sandbox/sandbox_grid_view.gd" id="2_gridview"]
+[ext_resource type="Script" path="res://components/gameplay/camera/game_camera.gd" id="3_camera"]
+[ext_resource type="PackedScene" path="res://components/environment/background/levels/Background.tscn" id="4_bg"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="5_back"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="6_back_active"]
 

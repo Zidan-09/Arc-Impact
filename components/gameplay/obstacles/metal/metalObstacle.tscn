@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://cdwyigup7yi7r"]
+
+[ext_resource type="Script" uid="uid://c7jhg4dtsdfck" path="res://components/gameplay/obstacles/metal/metal_obstacle.gd" id="1_n5duv"]
+[ext_resource type="Texture2D" uid="uid://kp0y5mldwih3" path="res://assets/sprite/obstacles/metal/metal_square.jpg" id="1_vkk2j"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_dlv83"]
+size = Vector2(547, 547)
+
+[node name="MetalSquare" type="StaticBody2D" unique_id=759896926]
+script = ExtResource("1_n5duv")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1450032902]
+texture = ExtResource("1_vkk2j")
+
+[node name="HitBox" type="CollisionShape2D" parent="." unique_id=1144503427]
+scale = Vector2(1.01, 1.01)
+shape = SubResource("RectangleShape2D_dlv83")

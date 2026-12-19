@@ -1,11 +1,11 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://screens/levels.gd" id="1_levels"]
-[ext_resource type="PackedScene" path="res://components/background/levels/Background.tscn" id="2_bg"]
-[ext_resource type="PackedScene" path="res://components/level-map/LevelMap.tscn" id="3_map"]
+[ext_resource type="PackedScene" path="res://components/environment/background/levels/Background.tscn" id="2_bg"]
+[ext_resource type="PackedScene" path="res://components/ui/level-map/LevelMap.tscn" id="3_map"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="4_back"]
 [ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="5_back_active"]
-[ext_resource type="PackedScene" path="res://components/custom-button/CustomButton.tscn" id="6_custom"]
+[ext_resource type="PackedScene" path="res://components/ui/buttons/custom-button/CustomButton.tscn" id="6_custom"]
 
 [node name="Levels" type="Control"]
 layout_mode = 3

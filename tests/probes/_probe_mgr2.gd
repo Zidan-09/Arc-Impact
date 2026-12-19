@@ -4,7 +4,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	var a = root.get_node("BackgroundMusic")
-	print("PROBE script == load: ", a.get_script() == load("res://components/background-music/background_music_manager.gd"))
+	print("PROBE script == load: ", a.get_script() == load("res://components/audio/background-music/background_music_manager.gd"))
 	print("PROBE a._player: ", a._player)
 	if a._player != null:
 		var s = a._player.stream

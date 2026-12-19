@@ -6,7 +6,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	var failures := 0
-	for path in ["res://components/custom-button/CustomButton.tscn", "res://screens/levels.tscn", "res://screens/custom_levels.tscn"]:
+	for path in ["res://components/ui/buttons/custom-button/CustomButton.tscn", "res://screens/levels.tscn", "res://screens/custom_levels.tscn"]:
 		var res = ResourceLoader.load(path)
 		if res == null:
 			printerr("  [load] FALHOU: %s" % path)

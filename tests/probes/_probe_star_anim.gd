@@ -10,8 +10,8 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/probes/_probe_star_anim.gd
 ## Saída: "PROBE_STAR_ANIM: PASS" (exit 0) ou FAIL com detalhes (exit 1).
 
-const POPUP_SCENE := preload("res://components/game-popup/GamePopup.tscn")
-const ScoreResultScript := preload("res://components/score/score_result.gd")
+const POPUP_SCENE := preload("res://components/ui/game-popup/GamePopup.tscn")
+const ScoreResultScript := preload("res://components/systems/score/score_result.gd")
 const FULLY := preload("res://assets/sprite/star/fully_star.png")
 const EMPTY := preload("res://assets/sprite/star/empty_star.png")
 const FIRST := preload("res://assets/audio/star/first_star.ogg")

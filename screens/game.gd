@@ -4,10 +4,10 @@ const END_DELAY := 8.0
 const DEFAULT_SEED := 1
 ## Tela de fases (mapa de progressão) aberta pelo botão do popup de pausa.
 const LEVELS_SCENE := "res://screens/levels.tscn"
-const ScoreTrackerScript := preload("res://components/score/score_tracker.gd")
-const ScoreProfileScript := preload("res://components/score/score_profile.gd")
-const ScoreProfileFactoryScript := preload("res://components/score/score_profile_factory.gd")
-const ScoreProgressStoreScript := preload("res://components/score/score_progress_store.gd")
+const ScoreTrackerScript := preload("res://components/systems/score/score_tracker.gd")
+const ScoreProfileScript := preload("res://components/systems/score/score_profile.gd")
+const ScoreProfileFactoryScript := preload("res://components/systems/score/score_profile_factory.gd")
+const ScoreProgressStoreScript := preload("res://components/systems/score/score_progress_store.gd")
 
 ## Grupos transitórios da fase: projéteis, rastros, shards e onomatopeias
 ## de impacto. Nenhum pode sobreviver à troca de fase — uma bala/shard

@@ -56,7 +56,7 @@ cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check
 & "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." res://screens/game.tscn --quit-after 300
 
 # Checagem de sintaxe de um script
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --check-only --script res://components/bullet/bullet.gd
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --check-only --script res://components/gameplay/bullet/bullet.gd
 
 # Export Android (requer templates + keystore já configurados)
 # IMPORTANTE: o preset usa "Use Gradle Build" (plugin v2 ArcShare). Antes do
@@ -73,8 +73,8 @@ cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check
 ```
 screens/            Telas jogáveis (game, home, levels, settings, intro, custom_levels, sandbox_editor)
 screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
-components/         Sistemas reutilizáveis (um domínio por pasta: level/, bullet/, cannon/, obstacles/, target/, camera/, hud/, sandbox/, save/, settings/, ... )
-components/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som)
+components/         Domínios reutilizáveis em 5 categorias por responsabilidade: gameplay/ environment/ audio/ systems/ ui/ (botões em ui/buttons/)
+components/*/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som)
 addons/arc_share/    Plugin Android v2 "ArcShare" (export_plugin.gd + AAR em bin/ + fonte Gradle em android_library/)
 android/             Build template do Godot (gitignored — precisa estar instalado antes do export Android)
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
@@ -88,20 +88,21 @@ build/              Artefatos de export (APKs) — gitignored
 | Diretório | Responsabilidade |
 |---|---|
 | `screens/game.gd|tscn` | Orquestração da partida (único fluxo real; `cannon-controller/` é harness legado, não usar como referência) |
-| `components/level/` | Dados + geração: `LevelDefinition`, `GridState`, `GridLevelGenerator`, `FastLevelGenerator` (fachada), `LevelBuilder`, `GridValidator`, `DifficultyTable/Config`, `AmmoBalancer`, `MaterialRules` |
-| `components/sandbox/` | `CustomLevel`, `CustomLevelStore`, `CustomSeedCodec`, `SandboxValidator`, `SandboxEditorState`, `SandboxGridView`, `SandboxToolButton` |
-| `components/share/` | `SeedSharer` (estático): cópia da seed + Sharesheet nativa Android via singleton `ArcShare`; mensagem de desafio |
-| `components/save/`, `components/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
-| `components/cannon/`, `bullet/`, `obstacles/`, `target/`, `floor/`, `structure/`, `barrier/` | Gameplay + física |
-| `components/camera/` | `GameCamera` (pan/zoom com limites dinâmicos) |
-| `components/hud/`, `game-popup/`, `fire-button/`, `power-slider/`, `trajectory-line/` | UI da partida |
+| `components/systems/level/` | Dados + geração: `LevelDefinition`, `GridState`, `GridLevelGenerator`, `FastLevelGenerator` (fachada), `LevelBuilder`, `GridValidator`, `DifficultyTable/Config`, `AmmoBalancer`, `MaterialRules` |
+| `components/systems/sandbox/` | `CustomLevel`, `CustomLevelStore`, `CustomSeedCodec`, `SandboxValidator`, `SandboxEditorState`, `SandboxGridView`, `SandboxToolButton` |
+| `components/systems/share/` | `SeedSharer` (estático): cópia da seed + Sharesheet nativa Android via singleton `ArcShare`; mensagem de desafio |
+| `components/systems/save/`, `components/systems/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
+| `components/gameplay/` | `cannon/`, `bullet/`, `obstacles/`, `target/`, `trajectory-line/`, `impact-text/`, `camera/` (`GameCamera` pan/zoom com limites dinâmicos), `cannon-controller/` (harness legado) — mecânica + física |
+| `components/environment/` | `background/`, `floor/`, `structure/`, `barrier/` — cenário estático da fase |
+| `components/audio/` | `background-music/`, `impact-sound/`, `interface-sound/` — gerenciadores de áudio |
+| `components/ui/` | `hud/`, `game-popup/`, `level-map/`, `power-slider/` + `buttons/` (`custom`, `fire`, `levels`, `pause`, `play`, `reset`, `settings`) — interface |
 
 Autoloads (`project.godot` — não adicionar novos sem justificativa):
 
 | Nome | Script |
 |---|---|
-| `BackgroundMusic` | `res://components/background-music/background_music_manager.gd` |
-| `InterfaceSounds` | `res://components/interface-sound/interface_sound_manager.gd` |
+| `BackgroundMusic` | `res://components/audio/background-music/background_music_manager.gd` |
+| `InterfaceSounds` | `res://components/audio/interface-sound/interface_sound_manager.gd` |
 
 Singletons por cena (acessados via `.current`, nulos fora da cena): `ImpactSoundManager.current`, `ImpactTextManager.current`.
 
@@ -228,7 +229,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 
 ## 7. Testes e validação
 
-Probes existentes (não apagar): `components/*/tests/*_test.gd`, `components/*/tests/*_probe.gd`, `screens/tests/*.gd`, `tests/probes/_probe_*.gd`.
+Probes existentes (não apagar): `components/*/*/tests/*_test.gd`, `components/*/*/tests/*_probe.gd`, `screens/tests/*.gd`, `tests/probes/_probe_*.gd`.
 
 Regressões conhecidas pré-existentes (verificadas com `git stash` + rerun — não são deste ambiente nem do trabalho atual): `grid_generator_test` (exit 60, casos de pose do canhão), `builder_test` (exit 1, "céu desalinhado"), `material_rules_test` (exit 1, 3 checks), aviso `Structure.tscn` UID inválido. Ao ver esses falharem, confirmar com stash antes de investigar como regressão.
 

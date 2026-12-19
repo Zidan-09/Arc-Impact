@@ -1,12 +1,12 @@
 [gd_scene format=3 uid="uid://c3w0hjosvlmfv"]
 
-[ext_resource type="PackedScene" uid="uid://dyp35o0rt733p" path="res://components/obstacles/glass/glassObstacle.tscn" id="1_mts4b"]
-[ext_resource type="PackedScene" uid="uid://cdwyigup7yi7r" path="res://components/obstacles/metal/metalObstacle.tscn" id="2_q33x3"]
-[ext_resource type="PackedScene" uid="uid://cr3negmvstljq" path="res://components/obstacles/stone/stoneObstacle.tscn" id="3_gux4t"]
-[ext_resource type="PackedScene" uid="uid://coqpu1c2lv1at" path="res://components/floor/floor.tscn" id="4_pwnhm"]
-[ext_resource type="PackedScene" uid="uid://cleehopkqkfag" path="res://components/target/target.tscn" id="5_d3wqv"]
-[ext_resource type="PackedScene" uid="uid://bangr24luog7a" path="res://components/cannon/cannon.tscn" id="6_kscei"]
-[ext_resource type="PackedScene" uid="uid://yo8x47fn5125" path="res://components/structure/Structure.tscn" id="7_q6vfj"]
+[ext_resource type="PackedScene" uid="uid://dyp35o0rt733p" path="res://components/gameplay/obstacles/glass/glassObstacle.tscn" id="1_mts4b"]
+[ext_resource type="PackedScene" uid="uid://cdwyigup7yi7r" path="res://components/gameplay/obstacles/metal/metalObstacle.tscn" id="2_q33x3"]
+[ext_resource type="PackedScene" uid="uid://cr3negmvstljq" path="res://components/gameplay/obstacles/stone/stoneObstacle.tscn" id="3_gux4t"]
+[ext_resource type="PackedScene" uid="uid://coqpu1c2lv1at" path="res://components/environment/floor/floor.tscn" id="4_pwnhm"]
+[ext_resource type="PackedScene" uid="uid://cleehopkqkfag" path="res://components/gameplay/target/target.tscn" id="5_d3wqv"]
+[ext_resource type="PackedScene" uid="uid://bangr24luog7a" path="res://components/gameplay/cannon/cannon.tscn" id="6_kscei"]
+[ext_resource type="PackedScene" uid="uid://yo8x47fn5125" path="res://components/environment/structure/Structure.tscn" id="7_q6vfj"]
 
 [node name="World" type="Node2D" unique_id=460320664]
 

@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://dumyp43ikp2a4"]
 
-[ext_resource type="PackedScene" path="res://components/background/home/Background.tscn" id="1_xi7s7"]
-[ext_resource type="PackedScene" uid="uid://d1u475kwrl2io" path="res://components/play-button/PlayButton.tscn" id="2_xtd6d"]
-[ext_resource type="PackedScene" uid="uid://b8sku5tp0h8m2" path="res://components/levels-button/LevelsButton.tscn" id="4_lvlbtn"]
-[ext_resource type="PackedScene" path="res://components/settings-button/SettingsButton.tscn" id="5_settings"]
+[ext_resource type="PackedScene" path="res://components/environment/background/home/Background.tscn" id="1_xi7s7"]
+[ext_resource type="PackedScene" uid="uid://d1u475kwrl2io" path="res://components/ui/buttons/play-button/PlayButton.tscn" id="2_xtd6d"]
+[ext_resource type="PackedScene" uid="uid://b8sku5tp0h8m2" path="res://components/ui/buttons/levels-button/LevelsButton.tscn" id="4_lvlbtn"]
+[ext_resource type="PackedScene" path="res://components/ui/buttons/settings-button/SettingsButton.tscn" id="5_settings"]
 
 [node name="Home" type="Control" unique_id=1216157525]
 layout_mode = 3

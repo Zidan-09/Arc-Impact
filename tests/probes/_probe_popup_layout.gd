@@ -4,8 +4,8 @@ extends SceneTree
 ## Roda headless:
 ##   godot --headless --path . -s res://tests/probes/_probe_popup_layout.gd
 
-const POPUP_SCENE := preload("res://components/game-popup/GamePopup.tscn")
-const ScoreResultScript := preload("res://components/score/score_result.gd")
+const POPUP_SCENE := preload("res://components/ui/game-popup/GamePopup.tscn")
+const ScoreResultScript := preload("res://components/systems/score/score_result.gd")
 
 
 func _init() -> void:

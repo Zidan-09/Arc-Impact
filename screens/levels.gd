@@ -6,14 +6,14 @@ extends Control
 ## sessão em `screens/game.gd` (`requested_level` / `return_scene`), e o
 ## popup "Home" do jogo retorna para cá, preservando a navegação.
 
-const LevelMap := preload("res://components/level-map/level_map.gd")
+const LevelMap := preload("res://components/ui/level-map/level_map.gd")
 const GAME_SCRIPT := preload("res://screens/game.gd")
 
 const GAME_SCENE := "res://screens/game.tscn"
 const HOME_SCENE := "res://screens/home.tscn"
 const LEVELS_SCENE := "res://screens/levels.tscn"
 const CUSTOM_LIST_SCENE := "res://screens/custom_levels.tscn"
-const ScoreProgressStoreScript := preload("res://components/score/score_progress_store.gd")
+const ScoreProgressStoreScript := preload("res://components/systems/score/score_progress_store.gd")
 ## Duração do aviso de fase bloqueada (s) e início do fade.
 const HINT_DURATION := 1.6
 const HINT_FADE := 0.4

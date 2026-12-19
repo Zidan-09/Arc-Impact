@@ -17,7 +17,7 @@ func _run() -> void:
 	print("PROBE m._player: ", m._player)
 	if m._player != null:
 		print("PROBE player playing=", m._player.playing, " stream.loop=", m._player.stream.loop, " same stream=", m._player.stream == BackgroundMusicManager.MUSIC_STREAM)
-	print("PROBE m.get_script() == load(path): ", m.get_script() == load("res://components/background-music/background_music_manager.gd"))
+	print("PROBE m.get_script() == load(path): ", m.get_script() == load("res://components/audio/background-music/background_music_manager.gd"))
 	var names2: Array[String] = []
 	for c in root.get_children():
 		names2.append(String(c.name))
