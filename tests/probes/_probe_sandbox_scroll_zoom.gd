@@ -1,5 +1,5 @@
 extends SceneTree
-## Sonda temporária de diagnóstio (raiz, padrão _probe_*.gd).
+## Sonda temporária de diagnóstio (tests/probes/, padrão _probe_*.gd).
 ## Mede o roteamento de entrada na lista do editor Sandbox:
 ##   1) filtros de mouse na cadeia PaletteArea -> ToolScroll -> Tools -> botão;
 ##   2) wheel sobre botão / folga / mundo / header: quem recebe, scroll da

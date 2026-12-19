@@ -7,7 +7,7 @@ extends SceneTree
 ## e o corte da animação quando o popup é ocultado no meio.
 ##
 ## Roda headless, sem framework:
-##   godot --headless --path . -s res://_probe_star_anim.gd
+##   godot --headless --path . -s res://tests/probes/_probe_star_anim.gd
 ## Saída: "PROBE_STAR_ANIM: PASS" (exit 0) ou FAIL com detalhes (exit 1).
 
 const POPUP_SCENE := preload("res://components/game-popup/GamePopup.tscn")

@@ -12,7 +12,7 @@
 | Linguagem | GDScript (tipagem estática onde há `class_name`) |
 | Cena principal | `res://screens/intro.tscn` (`uid://0qog4exrubh7`) → vai para `home.tscn` ao fim da animação |
 | Viewport | 1280×720, `stretch=canvas_items`, `aspect=expand` |
-| Plataforma | Android (`export_presets.cfg` preset `Arc-Impact` → `./Arc-Impact.apk`, `arm64-v8a`, pacote `com.arvenis.arcimpact`); PC/Web previstos no GDD mas sem preset ativo |
+| Plataforma | Android (`export_presets.cfg` preset `Arc-Impact` → `./build/Arc-Impact.apk`, `arm64-v8a`, pacote `com.arvenis.arcimpact`); PC/Web previstos no GDD mas sem preset ativo |
 | Física 3D | `Jolt Physics` (2D usa GodotPhysics2D padrão + CCD manual em `bullet.gd`) |
 
 Características: fases procedurais infinitas (grade discreta), 1–4 tiros/fase, 3 materiais (vidro/pedra/metal), alvo buraco-negro com captura magnética, editor Sandbox offline com seeds `ARC1`, persistência local `user://*.json`.
@@ -65,7 +65,7 @@ cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check
 # diretório de templates para res://android/build + gravar res://android/.build_version
 # = "4.7.2.stable" e res://android/build/.gdignore vazio). 1ª execução baixa
 # Gradle/AGP/NDK via rede; o build fica em android/build/build/.
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --export-release "Arc-Impact" ./Arc-Impact.apk
+& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --export-release "Arc-Impact" ./build/Arc-Impact.apk
 ```
 
 ## 3. Estrutura do projeto
@@ -80,8 +80,9 @@ android/             Build template do Godot (gitignored — precisa estar insta
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
 guide/              Guide1.tscn, Guide2.tscn — REFERÊNCIA visual, nunca copiar/instanciar
 docs/               GDD, PRD, Levels, PLAN, SANDBOX
+tests/probes/       Sondas temporárias (`_probe_*.gd` + `.uid`) — ignorar, não deletar sem pedir, não referenciar em código novo
+build/              Artefatos de export (APKs) — gitignored
 .godot/             Cache do editor — não tocar
-_probe_*.gd         Sondas temporárias na raiz — ignorar, não deletar sem pedir, não referenciar em código novo
 ```
 
 | Diretório | Responsabilidade |
@@ -227,7 +228,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 
 ## 7. Testes e validação
 
-Probes existentes (não apagar): `components/*/tests/*_test.gd`, `components/*/tests/*_probe.gd`, `screens/tests/*.gd`, `_probe_*.gd` na raiz.
+Probes existentes (não apagar): `components/*/tests/*_test.gd`, `components/*/tests/*_probe.gd`, `screens/tests/*.gd`, `tests/probes/_probe_*.gd`.
 
 Regressões conhecidas pré-existentes (verificadas com `git stash` + rerun — não são deste ambiente nem do trabalho atual): `grid_generator_test` (exit 60, casos de pose do canhão), `builder_test` (exit 1, "céu desalinhado"), `material_rules_test` (exit 1, 3 checks), aviso `Structure.tscn` UID inválido. Ao ver esses falharem, confirmar com stash antes de investigar como regressão.
 

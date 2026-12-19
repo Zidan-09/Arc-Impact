@@ -71,7 +71,7 @@ func setup(p_cell: int) -> void:
 	# ToolScroll ancestral. O ScrollContainer só inicia o touch-scroll se
 	# receber o press+motion EMULADO do toque (emulate_mouse_from_touch); com
 	# STOP, o toque era capturado aqui (foco real e emulado) e a lista não
-	# rolava no celular — medido em _probe_sandbox_scroll_zoom.gd. A seleção não
+	# rolava no celular — medido em tests/probes/_probe_sandbox_scroll_zoom.gd. A seleção não
 	# muda: o botão continua sendo o controle encontrado sob o ponto (só
 	# IGNORE é pulado) e `accept_event()` no press interrompe a propagação
 	# quando o clique/toque dispara `chosen`.

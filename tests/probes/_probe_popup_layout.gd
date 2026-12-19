@@ -2,7 +2,7 @@ extends SceneTree
 ## Probe temporário: distribuição interna do popup de vitória (mede
 ## posição/altura de cada filho do VBox e a folga restante no painel).
 ## Roda headless:
-##   godot --headless --path . -s res://_probe_popup_layout.gd
+##   godot --headless --path . -s res://tests/probes/_probe_popup_layout.gd
 
 const POPUP_SCENE := preload("res://components/game-popup/GamePopup.tscn")
 const ScoreResultScript := preload("res://components/score/score_result.gd")
