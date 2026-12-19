@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" uid="uid://d2cyj0qcjsp6q" path="res://assets/sprite/buttons/game-popup/active_next.png" id="7_litbe"]
 [ext_resource type="Texture2D" uid="uid://b5or2qwg2b8md" path="res://assets/sprite/buttons/levels/inactive_level_icon.png" id="8_lvloff"]
 [ext_resource type="Texture2D" uid="uid://dxibm5pyh4fqi" path="res://assets/sprite/buttons/levels/active_level_icon.png" id="9_lvlon"]
+[ext_resource type="Texture2D" path="res://assets/sprite/star/empty_star.png" id="10_starempty"]
+[ext_resource type="Texture2D" path="res://assets/sprite/star/fully_star.png" id="11_starfull"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popup"]
 bg_color = Color(0.051, 0.031, 0.078, 0.97)
@@ -67,13 +69,13 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 36
-theme_override_constants/margin_top = 28
+theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 36
-theme_override_constants/margin_bottom = 28
+theme_override_constants/margin_bottom = 20
 
 [node name="VBox" type="VBoxContainer" parent="Panel/Margin" unique_id=216638137]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Title" type="Label" parent="Panel/Margin/VBox" unique_id=83020903]
@@ -96,7 +98,6 @@ horizontal_alignment = 1
 
 [node name="LevelInfo" type="HBoxContainer" parent="Panel/Margin/VBox" unique_id=69680846]
 layout_mode = 2
-size_flags_vertical = 3
 theme_override_constants/separation = 48
 alignment = 1
 
@@ -132,23 +133,48 @@ theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 28
 text = "0"
 
-[node name="ButtonsContainer" type="HBoxContainer" parent="Panel/Margin/VBox" unique_id=755280680]
+[node name="StarBlock" type="VBoxContainer" parent="Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 4
 alignment = 1
 
-[node name="Breakdown" type="Label" parent="Panel/Margin/VBox"]
+[node name="Stars" type="HBoxContainer" parent="Panel/Margin/VBox/StarBlock"]
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.9, 1, 0.75)
-theme_override_font_sizes/font_size = 17
-horizontal_alignment = 1
+theme_override_constants/separation = 6
+alignment = 1
 
-[node name="Stars" type="Label" parent="Panel/Margin/VBox"]
+[node name="Star1" type="TextureRect" parent="Panel/Margin/VBox/StarBlock/Stars"]
+layout_mode = 2
+custom_minimum_size = Vector2(72, 72)
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("10_starempty")
+
+[node name="Star2" type="TextureRect" parent="Panel/Margin/VBox/StarBlock/Stars"]
+layout_mode = 2
+custom_minimum_size = Vector2(72, 72)
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("10_starempty")
+
+[node name="Star3" type="TextureRect" parent="Panel/Margin/VBox/StarBlock/Stars"]
+layout_mode = 2
+custom_minimum_size = Vector2(72, 72)
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("10_starempty")
+
+[node name="ScoreTotal" type="Label" parent="Panel/Margin/VBox/StarBlock"]
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.133, 0.827, 0.933, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_colors/font_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_shadow_color = Color(0.133, 0.827, 0.933, 0.95)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 0
+theme_override_constants/shadow_outline_size = 8
+theme_override_font_sizes/font_size = 44
+text = "0"
 horizontal_alignment = 1
 
 [node name="Best" type="Label" parent="Panel/Margin/VBox"]
@@ -157,6 +183,11 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.851, 0.275, 0.937, 0.95)
 theme_override_font_sizes/font_size = 16
 horizontal_alignment = 1
+
+[node name="ButtonsContainer" type="HBoxContainer" parent="Panel/Margin/VBox" unique_id=755280680]
+layout_mode = 2
+theme_override_constants/separation = 24
+alignment = 1
 
 [node name="Home" type="TextureButton" parent="Panel/Margin/VBox/ButtonsContainer" unique_id=351575167]
 custom_minimum_size = Vector2(96, 96)
@@ -191,3 +222,6 @@ texture_normal = ExtResource("6_s7n8a")
 texture_pressed = ExtResource("7_litbe")
 ignore_texture_size = true
 stretch_mode = 5
+
+[node name="StarSfx" type="AudioStreamPlayer" parent="."]
+process_mode = 3
