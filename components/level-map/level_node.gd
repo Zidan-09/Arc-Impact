@@ -236,12 +236,26 @@ func _draw_current_tag(c: Vector2) -> void:
 	)
 
 
+## Sprites das estrelas do nó DONE (pixel-art 1024², adicionados em
+## assets/sprite/star): cheia para as conquistadas, vazia para as demais.
+const FULLY_STAR := preload("res://assets/sprite/star/fully_star.png")
+const EMPTY_STAR := preload("res://assets/sprite/star/empty_star.png")
+## Tamanho (px) e espaçamento da fileira de 3 estrelas. A fileira tem
+## ~88px: vaza um pouco para fora do disco (aceito) sem encostar no
+## número da fase nem nos nós vizinhos (SPACING=170).
+const STAR_SIZE := 28.0
+const STAR_GAP := 2.0
+
 func _draw_stars(c: Vector2, r: float) -> void:
-	var text := "★".repeat(stars) + "☆".repeat(3 - stars)
-	var fs := 10
-	var w := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string_outline(FONT, Vector2(c.x - w * 0.5, c.y + r * 0.64), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, BACKING_FILL)
-	draw_string(FONT, Vector2(c.x - w * 0.5, c.y + r * 0.64), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, CURRENT_LINE)
+	# Fileira centrada abaixo do número: base um pouco abaixo do disco,
+	# topo só não pode encostar no número (Press Start 2P com fs 20 ocupa
+	# c.y-10..c.y+10).
+	var total := STAR_SIZE * 3.0 + STAR_GAP * 2.0
+	var x := c.x - total * 0.5
+	var top := c.y + r + 6.0 - STAR_SIZE
+	for i in range(3):
+		var tex: Texture2D = FULLY_STAR if i < stars else EMPTY_STAR
+		draw_texture_rect(tex, Rect2(x + float(i) * (STAR_SIZE + STAR_GAP), top, STAR_SIZE, STAR_SIZE), false)
 
 
 ## Tamanho da fonte por quantidade de dígitos (Press Start 2P é
