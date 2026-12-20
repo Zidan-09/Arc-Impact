@@ -8,6 +8,7 @@ const ScoreTrackerScript := preload("res://components/systems/score/score_tracke
 const ScoreProfileScript := preload("res://components/systems/score/score_profile.gd")
 const ScoreProfileFactoryScript := preload("res://components/systems/score/score_profile_factory.gd")
 const ScoreProgressStoreScript := preload("res://components/systems/score/score_progress_store.gd")
+const CoinWalletScript := preload("res://components/systems/wallet/coin_wallet.gd")
 
 ## Grupos transitórios da fase: projéteis, rastros, shards e onomatopeias
 ## de impacto. Nenhum pode sobreviver à troca de fase — uma bala/shard
@@ -458,7 +459,11 @@ func _on_target_hit(_body: Bullet) -> void:
 	# regride o progresso máximo já gravado.
 	SaveManager.save_progress(level_number + 1, current_seed + 1)
 	var record := ScoreProgressStoreScript.record_best(level_number, result.total_score, result.stars)
-	victory_popup.show_result(result, record)
+	# Concessão de moedas no momento da vitória (antes do popup): o saldo
+	# é persistido mesmo se o jogo fechar no meio da animação e a
+	# recompensa é idempotente (só o delta inédito, ver CoinWallet).
+	var coins_granted := CoinWalletScript.claim_victory(level_number, result.stars)
+	victory_popup.show_result(result, record, coins_granted)
 
 
 func _defeat() -> void:

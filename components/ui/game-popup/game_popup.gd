@@ -4,6 +4,10 @@ signal home_pressed
 signal retry_pressed
 signal next_pressed
 signal levels_pressed
+## Fim da animação de estrelas da vitória (gatilho do voo de moedas em
+## game.gd). Nunca emite com a sequência morta — ocultar o popup corta o
+## tween em `_stop_star_animation` e o voo simplesmente não acontece.
+signal star_animation_finished
 
 @onready var panel: Panel = $Panel
 @onready var margin_box: MarginContainer = $Panel/Margin
@@ -57,6 +61,11 @@ const STAR_POP_TIME := 0.3
 ## Sequência de preenchimento em andamento (matada ao reexibir/ocultar).
 var _star_animation: Tween = null
 
+## Moedas concedidas pela vitória exibida (0 nos demais popups). Repassado
+## por `show_result` e lido por game.gd quando `star_animation_finished`
+## dispara — o popup só apresenta, quem contabiliza é o CoinWallet.
+var coins_granted := 0
+
 ## Offsets do painel como vêm do tscn (centralizado, -260/+260 = 520 px
 ## de altura). Capturados no _ready para restaurar os popups que não
 ## redimensionam sem duplicar na mão o valor da cena.
@@ -91,9 +100,13 @@ func show_popup(score: int, ammo: int, has_next_level: bool = true) -> void:
 	show_victory(score, ammo, has_next_level, false)
 
 
-func show_result(result, record: Dictionary, has_next_level: bool = true) -> void:
+func show_result(result, record: Dictionary, coins_granted: int = 0, has_next_level: bool = true) -> void:
 	show_victory(result.total_score, result.ammo_left, has_next_level, false)
 	_apply_result_details(result, record, true)
+	# Depois de show_victory (que zera via _clear_result_details): só a
+	# vitória de campanha carrega moedas; default 0 preserva os demais
+	# chamadores e os probes existentes.
+	self.coins_granted = maxi(0, coins_granted)
 
 
 func show_sandbox_result(result) -> void:
@@ -219,6 +232,7 @@ func _apply_result_details(result: ScoreResult, record: Dictionary, show_stars: 
 
 func _clear_result_details() -> void:
 	_stop_star_animation()
+	coins_granted = 0
 	# Restaura o bloco das estrelas caso a derrota tenha o escondido.
 	star_block.visible = true
 	star_row.visible = false
@@ -247,6 +261,17 @@ func _start_star_animation(earned: int) -> void:
 	for i in clampi(earned, 0, star_icons.size()):
 		_star_animation.tween_interval(STAR_INTERVAL)
 		_star_animation.tween_callback(_fill_star.bind(i))
+	# Fim da sequência (com 0 estrelas o tween só tem este passo e
+	# completa no frame seguinte): game.gd dispara o voo de moedas aqui.
+	_star_animation.tween_callback(_on_star_animation_finished)
+
+
+## Sinal ao fim das estrelas — só com o popup visível (a sequência morta
+## por `_stop_star_animation` nunca chega neste ponto).
+func _on_star_animation_finished() -> void:
+	if not is_visible_in_tree():
+		return
+	star_animation_finished.emit()
 
 
 ## Preenche a estrela i com o sprite cheio, pop de escala e o som dela.

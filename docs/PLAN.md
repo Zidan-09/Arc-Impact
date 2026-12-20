@@ -553,7 +553,7 @@ botões/telas.
 | # | Etapa | Depende de | Entregável |
 |---|---|---|---|
 | 1 | **[feito] Domínio e persistência**: `coin_wallet.gd` (regras, saldo, `claim_victory`, `spend`, `reset`, migração, escrita atômica) + `coin_wallet_test.gd` | — | teste unitário PASS; nenhum arquivo de jogo alterado |
-| 2 | **Integração da vitória**: `game.gd` chama `claim_victory`; `game_popup.gd` ganha `coins_granted` + sinal `star_animation_finished` | 1 | vitória persiste moedas; popups/probes antigos inalterados (parâmetro default) |
+| 2 | **[feito] Integração da vitória**: `game.gd` chama `claim_victory`; `game_popup.gd` ganha `coins_granted` + sinal `star_animation_finished` | 1 | vitória persiste moedas; popups/probes antigos inalterados (parâmetro default) |
 | 3 | **Componente da carteira**: `WalletControl.tscn/.gd` | 1 | cena renderiza ícone+saldo e `refresh()` funciona |
 | 4 | **Instanciação**: `home.tscn` e `game.tscn` | 3 | saldo visível no topo das duas telas; layout sem colisão com Settings/HUD/Pause |
 | 5 | **Voo das moedas**: `CoinFlight.tscn/.gd` + `_probe_coin_flight.gd` | 3 | probe PASS: pool, chegada, interrupção, `granted == 0` sem sprites |
