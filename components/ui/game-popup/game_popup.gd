@@ -8,6 +8,9 @@ signal levels_pressed
 ## game.gd). Nunca emite com a sequência morta — ocultar o popup corta o
 ## tween em `_stop_star_animation` e o voo simplesmente não acontece.
 signal star_animation_finished
+## Popup saiu da vista (botões, pausa ou troca de tela): game.gd usa
+## para cortar o voo de moedas e sincronizar a carteira.
+signal popup_hidden
 
 @onready var panel: Panel = $Panel
 @onready var margin_box: MarginContainer = $Panel/Margin
@@ -246,6 +249,7 @@ func _clear_result_details() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready() and not is_visible_in_tree():
 		_stop_star_animation()
+		popup_hidden.emit()
 
 
 ## Zera a fileira (3 estrelas vazias) e agenda o preenchimento: uma
