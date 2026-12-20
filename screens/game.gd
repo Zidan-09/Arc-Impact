@@ -63,6 +63,8 @@ static var sandbox_editor_id := ""
 @onready var power_slider = $UILayer/Hud/Controls/PowerSlider
 @onready var fire_button: TextureButton = $UILayer/Hud/Controls/FireButton
 @onready var victory_popup = $UILayer/LevelCompletePopup
+@onready var wallet = $UILayer/Wallet
+@onready var coin_flight = $UILayer/CoinFlight
 @onready var entry_veil_layer: CanvasLayer = $EntryVeil
 @onready var entry_veil: ColorRect = $EntryVeil/Veil
 
@@ -119,6 +121,11 @@ func _ready() -> void:
 	victory_popup.next_pressed.connect(_on_popup_next)
 	victory_popup.levels_pressed.connect(_on_popup_levels)
 	victory_popup.process_mode = Node.PROCESS_MODE_ALWAYS
+	# Voo de moedas da vitória: fim das estrelas dispara o voo; a
+	# chegada atualiza a carteira; sair de vista corta e sincroniza.
+	victory_popup.star_animation_finished.connect(_on_star_animation_finished)
+	victory_popup.popup_hidden.connect(_on_popup_hidden)
+	coin_flight.arrived.connect(_on_coin_flight_arrived)
 	hud.pause_pressed.connect(_on_pause_pressed)
 	builder = LevelBuilder.new()
 	add_child(builder)
@@ -506,6 +513,35 @@ func _close_score_defeat():
 
 func _on_power_changed(value: float) -> void:
 	cannon.set_power(value)
+
+
+## Fim da animação de estrelas do popup: solta a fila de moedas da
+## recompensa do popup até a carteira (topo). granted == 0 — rejogabilidade
+## sem conquista inédita — não anima nada.
+func _on_star_animation_finished() -> void:
+	if victory_popup.coins_granted <= 0:
+		return
+	coin_flight.play(
+		victory_popup.coins_granted,
+		victory_popup.panel.get_global_rect(),
+		wallet.get_global_rect().get_center(),
+	)
+
+
+## Chegada das moedas: só agora o saldo EXIBIDO acompanha o persistido.
+## A concessão em si já foi gravada na vitória (CoinWallet) — isto é
+## pura apresentação.
+func _on_coin_flight_arrived() -> void:
+	wallet.refresh()
+	wallet.play_balance_pop()
+
+
+## Popup saiu de vista (retry/next recarregam a fase no mesmo nó, pausa,
+## troca de tela): corta qualquer voo em andamento e sincroniza a
+## carteira — sem a animação o saldo segue correto.
+func _on_popup_hidden() -> void:
+	coin_flight.stop()
+	wallet.refresh()
 
 
 func _on_popup_home() -> void:

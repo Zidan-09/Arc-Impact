@@ -557,7 +557,7 @@ botões/telas.
 | 3 | **[feito] Componente da carteira**: `WalletControl.tscn/.gd` | 1 | cena renderiza ícone+saldo e `refresh()` funciona |
 | 4 | **[feito] Instanciação**: `home.tscn` e `game.tscn` | 3 | saldo visível no topo das duas telas; layout sem colisão com Settings/HUD/Pause |
 | 5 | **[feito] Voo das moedas**: `CoinFlight.tscn/.gd` + `_probe_coin_flight.gd` | 3 | probe PASS: pool, chegada, interrupção, `granted == 0` sem sprites |
-| 6 | **Orquestração**: `game.gd` (sinal → voo → `refresh`/pop) e `reset_button.gd` | 2, 4, 5 | fluxo completo vitória → animação → saldo atualizado; reset zera tudo |
+| 6 | **[feito] Orquestração**: `game.gd` (sinal → voo → `refresh`/pop) e `reset_button.gd` | 2, 4, 5 | fluxo completo vitória → animação → saldo atualizado; reset zera tudo |
 | 7 | **Validação final** (§10 completa) | 1–6 | checklist de conclusão (§11) |
 
 Cada etapa é commitável e não quebra o fluxo anterior (a Etapa 1, por

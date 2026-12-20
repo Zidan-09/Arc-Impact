@@ -5,8 +5,9 @@ extends SceneTree
 ## Roda headless, sem framework:
 ##   godot --headless --path . -s res://components/systems/level/tests/level_select_test.gd
 ## Saída: "LEVEL_SELECT_TEST: PASS" (exit 0) ou FAIL com detalhes (exit 1).
-## Faz backup/restore de `user://save.json` (+ `.bak`) para nunca alterar
-## o save real do usuário.
+## Faz backup/restore de `user://save.json` (+ `.bak`) e de
+## `user://wallet.json` para nunca alterar o save real do usuário (a
+## vitória artificial também aciona o CoinWallet — ver game.gd).
 
 const GAME_SCRIPT := preload("res://screens/game.gd")
 const FAST_GEN := preload("res://components/systems/level/fast_level_generator.gd")
@@ -19,6 +20,8 @@ const SAVE_PATH := "user://save.json"
 const SAVE_BAK := "user://save.json.levels_test.bak"
 const SAVE_INTERNAL_BAK := "user://save.json.bak"
 const SAVE_INTERNAL_BAK_BAK := "user://save.json.bak.levels_test.bak"
+const WALLET_PATH := "user://wallet.json"
+const WALLET_BAK := "user://wallet.json.levels_test.bak"
 
 const SAVE_LEVEL := 10
 const SAVE_SEED := 10
@@ -27,6 +30,7 @@ const MAX_WAIT_FRAMES := 300
 var failures := 0
 var _save_existed := false
 var _internal_bak_existed := false
+var _wallet_existed := false
 
 
 func _init() -> void:
@@ -36,6 +40,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	_backup_save()
+	_backup_wallet()
 	# Progresso de partida: fase 10 desbloqueada. O save real do usuário
 	# pode estar ACIMA da fase 10 e o save_progress é monotônico por
 	# design (nunca regride — ver save_manager.gd). Apaga o arquivo
@@ -57,6 +62,7 @@ func _run() -> void:
 		if failures == 0:
 			failures += await _check_select_and_play(levels)
 	_restore_save()
+	_restore_wallet()
 	if failures == 0:
 		print("LEVEL_SELECT_TEST: PASS")
 	else:
@@ -279,3 +285,25 @@ func _restore_save() -> void:
 		DirAccess.copy_absolute(SAVE_INTERNAL_BAK_BAK, SAVE_INTERNAL_BAK)
 		DirAccess.remove_absolute(SAVE_INTERNAL_BAK_BAK)
 	SaveManager.reset_cache()
+
+
+func _backup_wallet() -> void:
+	_wallet_existed = FileAccess.file_exists(WALLET_PATH)
+	if _wallet_existed:
+		DirAccess.copy_absolute(WALLET_PATH, WALLET_BAK)
+
+
+## Devolve a carteira ao estado anterior: se não existia antes, apaga o
+## arquivo (e derivados) criado pela vitória artificial — o primeiro uso
+## real do jogador fará a migração do jeito certo.
+func _restore_wallet() -> void:
+	if _wallet_existed:
+		if FileAccess.file_exists(WALLET_PATH):
+			DirAccess.remove_absolute(WALLET_PATH)
+		DirAccess.copy_absolute(WALLET_BAK, WALLET_PATH)
+		DirAccess.remove_absolute(WALLET_BAK)
+		return
+	for suffix in ["", ".bak", ".tmp"]:
+		var path: String = WALLET_PATH + String(suffix)
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
