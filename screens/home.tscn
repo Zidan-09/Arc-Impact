@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://d1u475kwrl2io" path="res://components/ui/buttons/play-button/PlayButton.tscn" id="2_xtd6d"]
 [ext_resource type="PackedScene" uid="uid://b8sku5tp0h8m2" path="res://components/ui/buttons/levels-button/LevelsButton.tscn" id="4_lvlbtn"]
 [ext_resource type="PackedScene" path="res://components/ui/buttons/settings-button/SettingsButton.tscn" id="5_settings"]
+[ext_resource type="PackedScene" path="res://components/ui/wallet/WalletControl.tscn" id="6_wallet"]
 
 [node name="Home" type="Control" unique_id=1216157525]
 layout_mode = 3
@@ -44,3 +45,5 @@ focus_neighbor_bottom = NodePath("../../Settings")
 [node name="Settings" parent="." unique_id=1425537149 instance=ExtResource("5_settings")]
 focus_neighbor_top = NodePath("../../Menu/VBox/Levels")
 focus_neighbor_bottom = NodePath("../../Menu/VBox/Play")
+
+[node name="Wallet" parent="." instance=ExtResource("6_wallet")]
