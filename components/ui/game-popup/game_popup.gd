@@ -5,6 +5,10 @@ signal retry_pressed
 signal next_pressed
 signal levels_pressed
 
+@onready var panel: Panel = $Panel
+@onready var margin_box: MarginContainer = $Panel/Margin
+@onready var vbox: VBoxContainer = $Panel/Margin/VBox
+@onready var star_block: VBoxContainer = $Panel/Margin/VBox/StarBlock
 @onready var title_label: Label = $Panel/Margin/VBox/Title
 @onready var subtitle_label: Label = $Panel/Margin/VBox/Subtitle
 @onready var score_label: Label = $Panel/Margin/VBox/LevelInfo/ScoreContainer/Score
@@ -53,9 +57,15 @@ const STAR_POP_TIME := 0.3
 ## Sequência de preenchimento em andamento (matada ao reexibir/ocultar).
 var _star_animation: Tween = null
 
+## Offsets do painel como vêm do tscn (centralizado, -260/+260 = 520 px
+## de altura). Capturados no _ready para restaurar os popups que não
+## redimensionam sem duplicar na mão o valor da cena.
+var _panel_offset_default := Vector2.ZERO
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_panel_offset_default = Vector2(panel.offset_top, panel.offset_bottom)
 	home_button.pressed.connect(_on_home_button_pressed)
 	retry_button.pressed.connect(_on_retry_button_pressed)
 	next_button.pressed.connect(_on_next_button_pressed)
@@ -100,6 +110,36 @@ func show_sandbox_popup(score: int, ammo: int) -> void:
 	show_victory(score, ammo, false, true)
 
 
+## Derrota: o conteúdo é ~180 px mais curto que o da vitória e o painel
+## fixo do tscn (520 px) deixava ~115 px de folga em cima e embaixo —
+## padding que nenhum outro popup tem. Em vez de espalhar os nós ou
+## reestilizar, o painel passa a abraçar o conteúdo com o MESMO padding
+## que o popup de vitória declara: as margens do próprio nó Margin
+## (lidas do tema, 36/20) e a separação do VBox (12) continuam as únicas
+## fontes de espaçamento. A largura não muda — a vitória não tem folga
+## horizontal, então os dois seguem idênticos no eixo X.
+## A altura nunca passa do tamanho fixo da cena: acima disso o conteúdo
+## já transbordava antes (comportamento preservado).
+func _fit_panel_to_content() -> void:
+	if not is_node_ready():
+		return
+	var padding := margin_box.get_theme_constant("margin_top") \
+		+ margin_box.get_theme_constant("margin_bottom")
+	var default_height := _panel_offset_default.y - _panel_offset_default.x
+	var target := minf(vbox.get_combined_minimum_size().y + padding, default_height)
+	panel.offset_top = -target * 0.5
+	panel.offset_bottom = target * 0.5
+
+
+## Vitória e pausa voltam ao painel fixo do tscn: nenhum deles tem folga
+## vertical sobrando que valha a pena cortar (a vitória quase preenche).
+func _reset_panel_size() -> void:
+	if not is_node_ready():
+		return
+	panel.offset_top = _panel_offset_default.x
+	panel.offset_bottom = _panel_offset_default.y
+
+
 ## Vitória com variante sandbox ("VITÓRIA (TESTE)", sem botão Próxima).
 ## Defaults preservam o comportamento procedural.
 func show_victory(score: int, ammo: int, has_next_level: bool = true, is_sandbox: bool = false) -> void:
@@ -109,6 +149,7 @@ func show_victory(score: int, ammo: int, has_next_level: bool = true, is_sandbox
 	subtitle_label.text = "Alvo atingido!"
 	setup(score, ammo, has_next_level)
 	_clear_result_details()
+	_reset_panel_size()
 	_set_actions(true, false)
 	visible = true
 
@@ -120,7 +161,13 @@ func show_defeat_popup(score: int, ammo: int) -> void:
 	subtitle_label.text = "Tente novamente"
 	setup(score, ammo, false)
 	_clear_result_details()
+	# Sem estrelas na derrota: o bloco inteiro sai de cena, não só os
+	# filhos — com a caixa visível e vazia o VBox somava duas separações
+	# (24 px) em volta dela, enquanto a vitória tem 12 px entre os
+	# mesmos elementos.
+	star_block.visible = false
 	_set_actions(true, false)
+	_fit_panel_to_content()
 	visible = true
 
 
@@ -143,6 +190,7 @@ func show_pause_popup(score: int, ammo: int, is_sandbox: bool = false) -> void:
 			levels_button.tooltip_text = "Ir para a tela de fases"
 	setup(score, ammo, true)
 	_clear_result_details()
+	_reset_panel_size()
 	# No pause o retry dá lugar ao botão de fases.
 	_set_actions(false, true)
 	visible = true
@@ -171,6 +219,8 @@ func _apply_result_details(result: ScoreResult, record: Dictionary, show_stars: 
 
 func _clear_result_details() -> void:
 	_stop_star_animation()
+	# Restaura o bloco das estrelas caso a derrota tenha o escondido.
+	star_block.visible = true
 	star_row.visible = false
 	score_total_label.visible = false
 	score_container.visible = true
