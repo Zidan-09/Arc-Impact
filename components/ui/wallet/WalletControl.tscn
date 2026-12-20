@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3 uid="uid://dwalletctrl01"]
+
+[ext_resource type="Script" path="res://components/ui/wallet/wallet_control.gd" id="1_wallet"]
+[ext_resource type="Texture2D" uid="uid://c3kepko0xwjtu" path="res://assets/sprite/coin/coin.png" id="2_coin"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_balance"]
+font_size = 25
+font_color = Color(0.22745098, 0.21176471, 0.34117648, 1)
+outline_size = 4
+outline_color = Color(1, 1, 1, 0.75)
+
+[node name="Wallet" type="HBoxContainer"]
+layout_mode = 3
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -90.0
+offset_top = 25.0
+offset_right = 90.0
+offset_bottom = 75.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+script = ExtResource("1_wallet")
+
+[node name="CoinIcon" type="TextureRect" parent="."]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(40, 40)
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("2_coin")
+
+[node name="Balance" type="Label" parent="."]
+layout_mode = 2
+mouse_filter = 2
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+label_settings = SubResource("LabelSettings_balance")
