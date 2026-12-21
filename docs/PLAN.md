@@ -594,7 +594,7 @@ user://shop_owned.json   (gerado em runtime)
    gerar `assets/sprite/store/*.png.import`:
    `cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
    conferir `$LASTEXITCODE` (comando do AGENTS §2).
-2. **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
+2. [feito] **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
    copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,
    `pluck()`).
 3. **Esqueleto da tela** `screens/shop.tscn` + `shop.gd`: Background, Dim,
