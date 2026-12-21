@@ -4,6 +4,8 @@ const END_DELAY := 8.0
 const DEFAULT_SEED := 1
 ## Tela de fases (mapa de progressão) aberta pelo botão do popup de pausa.
 const LEVELS_SCENE := "res://screens/levels.tscn"
+## Loja aberta pela pílula de moedas durante a recompensa da vitória.
+const ShopScript := preload("res://screens/shop.gd")
 const ScoreTrackerScript := preload("res://components/systems/score/score_tracker.gd")
 const ScoreProfileScript := preload("res://components/systems/score/score_profile.gd")
 const ScoreProfileFactoryScript := preload("res://components/systems/score/score_profile_factory.gd")
@@ -126,6 +128,8 @@ func _ready() -> void:
 	victory_popup.star_animation_finished.connect(_on_star_animation_finished)
 	victory_popup.popup_hidden.connect(_on_popup_hidden)
 	coin_flight.arrived.connect(_on_coin_flight_arrived)
+	# Pílula visível só durante a recompensa: toque abre a loja (§5.3).
+	wallet.shop_pressed.connect(_on_wallet_shop_pressed)
 	hud.pause_pressed.connect(_on_pause_pressed)
 	builder = LevelBuilder.new()
 	add_child(builder)
@@ -559,6 +563,19 @@ func _on_popup_home() -> void:
 	# Retorno à tela de origem (home ou Levels, guardado em `return_scene`).
 	# Nada aqui escreve no save: o progresso permanece intacto.
 	get_tree().change_scene_to_file(return_scene)
+
+
+## Pílula de moedas tocada durante a recompensa: abre a loja na seção
+## Moedas (mesmo contrato da pílula na home — §2.3/§5.3). A cena do jogo
+## morre por inteiro na troca (popup, voo e cápsula liberados junto); só
+## o estado de pausa é limpo. A loja retorna à home — sem back-stack
+## (PLAN D8). A pílula nunca fica visível em sandbox (vitória sandbox
+## não concede moedas), então não há estado sandbox a desfazer aqui.
+func _on_wallet_shop_pressed() -> void:
+	_is_paused = false
+	get_tree().paused = false
+	ShopScript.requested_section = ShopScript.Section.COINS
+	get_tree().change_scene_to_file(ShopScript.SHOP_SCENE)
 
 
 ## Limpa o estado sandbox e devolve true quando é para navegar ao editor.

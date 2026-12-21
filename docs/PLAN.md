@@ -609,7 +609,7 @@ user://shop_owned.json   (gerado em runtime)
    emissão (§5.3); atualizar docstring.
 8. [feito] **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
    ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
-9. **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
+9. [feito] **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
    (§5.3, item 3).
 10. **Probe de navegação** `tests/probes/_probe_shop_nav.gd` (padrão de
     `screens/tests/sandbox_nav_probe.gd`): home → loja (seção Skins) → home;
