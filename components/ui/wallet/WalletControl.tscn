@@ -8,12 +8,12 @@ content_margin_left = 14.0
 content_margin_top = 6.0
 content_margin_right = 14.0
 content_margin_bottom = 6.0
-bg_color = Color(1, 1, 1, 1)
+bg_color = Color(0.13725491, 0.13725491, 0.28627452, 1)
 border_width_left = 4
 border_width_top = 4
 border_width_right = 4
 border_width_bottom = 4
-border_color = Color(0.165, 0.153, 0.271, 1)
+border_color = Color(0.41176471, 0.21568628, 0.54901963, 1)
 corner_radius_top_left = 99
 corner_radius_top_right = 99
 corner_radius_bottom_right = 99
@@ -24,9 +24,9 @@ shadow_offset = Vector2(0, 3)
 
 [sub_resource type="LabelSettings" id="balance_label"]
 font_size = 30
-font_color = Color(0.22745098, 0.21176471, 0.34117648, 1)
+font_color = Color(0.90196079, 0.86274511, 0.96078431, 1)
 outline_size = 2
-outline_color = Color(0.22745098, 0.21176471, 0.34117648, 1)
+outline_color = Color(0.90196079, 0.86274511, 0.96078431, 1)
 
 [sub_resource type="StyleBoxFlat" id="add_bg"]
 content_margin_left = 4.0
