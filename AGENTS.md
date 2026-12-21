@@ -74,7 +74,9 @@ cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check
 screens/            Telas jogáveis (game, home, levels, settings, intro, custom_levels, sandbox_editor)
 screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
 components/         Domínios reutilizáveis em 5 categorias por responsabilidade: gameplay/ environment/ audio/ systems/ ui/ (botões em ui/buttons/)
-components/*/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som)
+components/*/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som, moedas)
+components/systems/wallet/ CoinWallet — regras + saldo de moedas (user://wallet.json), estático
+components/ui/wallet/ WalletControl (saldo no topo) + CoinFlight (voo de moedas no popup de vitória)
 addons/arc_share/    Plugin Android v2 "ArcShare" (export_plugin.gd + AAR em bin/ + fonte Gradle em android_library/)
 android/             Build template do Godot (gitignored — precisa estar instalado antes do export Android)
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
@@ -92,10 +94,12 @@ build/              Artefatos de export (APKs) — gitignored
 | `components/systems/sandbox/` | `CustomLevel`, `CustomLevelStore`, `CustomSeedCodec`, `SandboxValidator`, `SandboxEditorState`, `SandboxGridView`, `SandboxToolButton` |
 | `components/systems/share/` | `SeedSharer` (estático): cópia da seed + Sharesheet nativa Android via singleton `ArcShare`; mensagem de desafio |
 | `components/systems/save/`, `components/systems/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
+| `components/systems/score/` | `ScoreProgressStore` (`user://score_progress.json`): melhor score/estrelas por fase; `ScoreTracker/Profile/Result` fecham a pontuação na vitória |
+| `components/systems/wallet/` | `CoinWallet` (estático): único leitor/escritor de moedas — regras de recompensa, saldo + histórico em `user://wallet.json`, migração e `spend()` |
 | `components/gameplay/` | `cannon/`, `bullet/`, `obstacles/`, `target/`, `trajectory-line/`, `impact-text/`, `camera/` (`GameCamera` pan/zoom com limites dinâmicos), `cannon-controller/` (harness legado) — mecânica + física |
 | `components/environment/` | `background/`, `floor/`, `structure/`, `barrier/` — cenário estático da fase |
 | `components/audio/` | `background-music/`, `impact-sound/`, `interface-sound/` — gerenciadores de áudio |
-| `components/ui/` | `hud/`, `game-popup/`, `level-map/`, `power-slider/` + `buttons/` (`custom`, `fire`, `levels`, `pause`, `play`, `reset`, `settings`) — interface |
+| `components/ui/` | `hud/`, `game-popup/`, `level-map/`, `power-slider/`, `wallet/` (`WalletControl`, `CoinFlight`) + `buttons/` (`custom`, `fire`, `levels`, `pause`, `play`, `reset`, `settings`) — interface |
 
 Autoloads (`project.godot` — não adicionar novos sem justificativa):
 
@@ -193,15 +197,19 @@ Sem `CollisionShape2D` (bala atravessa). Duas `Area2D` (mask só balas): `Gravit
 - Popup: `show_victory`, `show_defeat_popup`, `show_pause_popup`, `show_sandbox_popup` ("VITÓRIA (TESTE)", sem Próxima). Pause: `get_tree().paused=true`, `PROCESS_MODE_ALWAYS`.
 - Áudio: música `Music` bus (`default_bus_layout.tres`), `VOLUME_DB=-6.0`, loop em runtime; SFX no Master; volumes via `SettingsManager` (`apply_audio`, `level_to_db_gain`).
 
-### 5.7 Persistência (3 arquivos separados — nunca misturar)
+### 5.7 Persistência (5 arquivos separados — nunca misturar)
 
 | Arquivo | Dono | Conteúdo |
 |---|---|---|
 | `user://save.json` | `SaveManager` | `{version, level, seed}` — só avança, nunca regride; escrita atômica tmp+bak+rename; `seed_for_level = base_seed + (level-base_level)`; `reset_progress()` zera p/ fase 1 |
 | `user://settings.json` | `SettingsManager` | `{music_volume, sfx_volume 0..100, invert_y, control_type 0=vertical/1=horizontal/2=arco}` — sobrevive ao reset |
 | `user://custom_levels.json` | `CustomLevelStore` | `{version, levels:[...]}` — máx 50 fases; mesmo protocolo atômico |
+| `user://score_progress.json` | `ScoreProgressStore` | `{version, levels: {"<level>": {best_score, best_stars}}}` — monotônico por campo (`maxi`), grava só com mudança real |
+| `user://wallet.json` | `CoinWallet` | `{version, coins, levels: {"<level>": {stars, coins}}}` — saldo e histórico gravados juntos na mesma escrita atômica; invariante `coins == Σ levels[*].coins` |
 
-Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avança campanha nem aparece no mapa.
+Reset da home (`reset_button.gd`) zera os **3 domínios de progresso**: `save.json`, `score_progress.json` e `wallet.json` (`settings.json` sobrevive).
+
+Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wallet.json`; vitória sandbox não avança campanha nem aparece no mapa.
 
 ### 5.8 Sandbox / níveis personalizados
 
@@ -213,10 +221,19 @@ Sandbox nunca escreve em `save.json`/`settings.json`; vitória sandbox não avan
 - Compartilhar (Android): `SeedSharer.share()` copia a seed (`DisplayServer.clipboard_set`) e abre a Sharesheet nativa pelo singleton v2 `ArcShare` (`addons/arc_share`, exige preset "Use Gradle Build" + build template `android/`); fora do Android o fallback é só a cópia. `CustomSeedCodec.extract_seed()` localiza o `ARC1.…` na mensagem colada na importação. **Deep links/App Links NÃO foram implementados**: exigiriam domínio verificado + hospedagem de `assetlinks.json` (infraestrutura alheia ao jogo) — decisão registrada: alternativa textual (a seed vai dentro da própria mensagem). Não re-investigar isso.
 - Fluxo: `levels → custom_levels (lista) → sandbox_editor ⇄ game-sandbox`; retorno preserva rascunho (`SandboxEditorState` + autosave com debounce). Exclusão em 2 toques.
 
+### 5.9 Moedas (carteira)
+
+- **Concessão só na vitória da campanha**, em `game.gd::_on_target_hit` logo após `record_best`: `CoinWallet.claim_victory(level, stars)` paga apenas conquistas **inéditas** (base + deltas de estrelas ainda não reivindicados). Derrota e sandbox pagam 0.
+- Tabela: `BASE_COINS=5` (1ª conclusão) + `STAR_COINS = [10, 15, 20]` por estrela nova → máx. **50/fase**. Idempotente: repetir a mesma vitória devolve 0. `stars == -1` (sem estrelas) faz clamp p/ 0 → só a base.
+- Persistência e regras **só** em `CoinWallet` (estático, `user://wallet.json`): saldo + histórico na mesma escrita atômica; falha de escrita ⇒ rollback lógico ⇒ devolve 0 (re-tentado na próxima vitória, nunca duplica). UI nunca altera saldo — apenas lê `balance()`.
+- **Migração**: 1ª leitura sem `wallet.json` semeia `levels` a partir de `score_progress.json` (`stars = best_stars`, `coins = 0`) — sem windfall retroativo, idempotente.
+- UI: `WalletControl` (top-center) instanciado em `home.tscn` e `game.tscn`; `CoinFlight` (pool fixo de 8 sprites, `PROCESS_MODE_ALWAYS`, `MOUSE_FILTER_IGNORE`) voa do popup p/ carteira quando `star_animation_finished` dispara. **O saldo só é atualizado na chegada** (`arrived` → `refresh()` + pop) — a concessão em si já foi persistida antes do voo.
+- `spend(amount)` existe p/ loja futura (nenhum chamador hoje); `CoinWallet.reset()` é chamado pelo botão Reset.
+
 ## 6. Convenções de desenvolvimento
 
 - `class_name` em managers e dados (`Bullet`, `Cannon`, `Target`, `Obstacle`, `GridState`, `MaterialRules`, `SaveManager`, `SettingsManager`, `CustomLevel*`, `GameCamera`...). Telas (`game.gd`, `levels.gd`) sem `class_name`, referenciadas por `preload`.
-- Managers estáticos `RefCounted` (save/settings/geradores/validadores/codec): sem Nodes, sem RNG global (RNG com seed explícita), funções puras onde possível. Nenhuma outra parte lê os `.json` diretamente.
+- Managers estáticos `RefCounted` (save/settings/score/wallet/geradores/validadores/codec): sem Nodes, sem RNG global (RNG com seed explícita), funções puras onde possível. Nenhuma outra parte lê os `.json` diretamente.
 - Comentários em PT-BR explicando "porquê" (física, workarounds Windows, CCD). Preservar esses comentários ao editar.
 - Cenas via `preload` em constantes (`TARGET_SCENE`, `FLOOR_SCENE`, `BARRIER_SCENE`...); `MaterialRules.scene_for/base_size` é a fonte única — não hard-codar paths/tamanhos fora dela.
 - `GridState.CELL_SIZE` / `cell_scale_for()` é a única fonte dimensional — nunca pixel fixo para elementos de fase.
@@ -239,13 +256,14 @@ Antes de concluir qualquer tarefa:
 2. `--check-only --script` nos arquivos alterados.
 3. Smoke headless da cena tocada (`--quit-after 300`).
 4. Se mexeu em geração/física/save: rodar probes do domínio (`grid_generator_test`, `builder_test`, `winnability_probe`, `material_rules_test`, `ammo_balance_test`, `save_manager_test`, probes de `bullet/tests/*`).
-5. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
-6. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
+5. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais).
+6. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
+7. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
 
 ## 8. Regras para agentes de IA (obrigatórias)
 
 1. Sempre ler o código existente antes de implementar; `docs/` é contexto, código é verdade.
-2. Não recriar o que já existe (`MaterialRules`, `GridState`, `LevelBuilder`, `SaveManager`, `SettingsManager`, `GameCamera`, popup/HUD).
+2. Não recriar o que já existe (`MaterialRules`, `GridState`, `LevelBuilder`, `SaveManager`, `SettingsManager`, `ScoreProgressStore`, `CoinWallet`, `GameCamera`, popup/HUD).
 3. Não modificar sistemas fora do escopo solicitado.
 4. Não alterar mecânicas estabelecidas (tabela §5.3, CCD da bala, captura do alvo, bandas de dificuldade, `CELL_SIZE`, contorno da fase) sem autorização explícita.
 5. Preservar compatibilidade cena↔script↔recurso (groups, `class_name`, preloads, `from_dict` com defaults p/ saves antigos).
