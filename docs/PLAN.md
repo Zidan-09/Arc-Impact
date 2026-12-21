@@ -1,9 +1,9 @@
 # Plano técnico — Sistema de Moedas do Jogador
 
-> Documento de planejamento (etapa de análise — nenhum código alterado ainda).
-> Substitui integralmente o conteúdo anterior deste arquivo.
-> Fonte de verdade: o código do projeto. Todos os caminhos abaixo foram
-> verificados por leitura real dos arquivos.
+> Documento de planejamento **já implementado** (etapas 1–9 do §9 concluídas;
+> validações do §10 executadas — ver §11). Fonte de verdade: o código do
+> projeto. Todos os caminhos abaixo foram verificados por leitura real dos
+> arquivos.
 
 ---
 
@@ -558,7 +558,9 @@ botões/telas.
 | 4 | **[feito] Instanciação**: `home.tscn` e `game.tscn` | 3 | saldo visível no topo das duas telas; layout sem colisão com Settings/HUD/Pause |
 | 5 | **[feito] Voo das moedas**: `CoinFlight.tscn/.gd` + `_probe_coin_flight.gd` | 3 | probe PASS: pool, chegada, interrupção, `granted == 0` sem sprites |
 | 6 | **[feito] Orquestração**: `game.gd` (sinal → voo → `refresh`/pop) e `reset_button.gd` | 2, 4, 5 | fluxo completo vitória → animação → saldo atualizado; reset zera tudo |
-| 7 | **Validação final** (§10 completa) | 1–6 | checklist de conclusão (§11) |
+| 7 | **[feito] Validação final** (§10 completa) | 1–6 | checklist de conclusão (§11) |
+| 8 | **[feito] §8.1**: `level_select_test.gd` backup/restore do wallet.json | 1, 7 | vitória artificial não altera o save real |
+| 9 | **[feito] §8.2**: `_probe_victory_coins.gd` (E2E vitória → voo → saldo) | 2–6 | cadeia completa validada |
 
 Cada etapa é commitável e não quebra o fluxo anterior (a Etapa 1, por
 exemplo, não altera comportamento visível).
@@ -643,23 +645,23 @@ Regressão procedural **não se aplica** (gerador/física intocados).
 
 ## 11. Critérios de conclusão
 
-- [ ] `CoinWallet` é o único ponto de leitura/escrita de moedas; nenhuma
+- [x] `CoinWallet` é o único ponto de leitura/escrita de moedas; nenhuma
       tela manipula saldo diretamente.
-- [ ] Concessão exata conforme a tabela (5/10/15/20, máx. 50/fase),
+- [x] Concessão exata conforme a tabela (5/10/15/20, máx. 50/fase),
       apenas conquistas inéditas, base única, idempotente (testes 1–5 ✓).
-- [ ] Saldo e histórico gravados atomicamente em `user://wallet.json`;
+- [x] Saldo e histórico gravados atomicamente em `user://wallet.json`;
       invariante `coins == Σ levels[*].coins` verificada em teste.
-- [ ] Migração de saves antigos funcionando (seed de `score_progress`,
+- [x] Migração de saves antigos funcionando (seed de `score_progress`,
       sem windfall, idempotente) e reset zerando os 3 domínios.
-- [ ] Carteira (ícone `coin.png` + saldo) no topo da home, integrada ao
+- [x] Carteira (ícone `coin.png` + saldo) no topo da home, integrada ao
       layout, sem colisão e sem roubar toques.
-- [ ] Vitória anima o voo das moedas até a carteira e atualiza o saldo ao
+- [x] Vitória anima o voo das moedas até a carteira e atualiza o saldo ao
       fim; `granted == 0` não anima; derrota/sandbox não concedem.
-- [ ] Animação não bloqueia nenhum botão do popup; interrupções sem erro e
+- [x] Animação não bloqueia nenhum botão do popup; interrupções sem erro e
       com saldo consistente; pool fixo (≤ 8 sprites) — sem allocation no
       momento da vitória.
-- [ ] Nenhum arquivo fora do §8.1/§8.2 alterado; nenhum asset/autoload novo.
-- [ ] Todas as validações do §10 executadas com PASS (os regressos
+- [x] Nenhum arquivo fora do §8.1/§8.2 alterado; nenhum asset/autoload novo.
+- [x] Todas as validações do §10 executadas com PASS (os regressos
       pré-existentes conhecidos — `grid_generator_test`, `builder_test`,
       `material_rules_test` — confirmados como pré-existentes, não
       regressão deste trabalho).
