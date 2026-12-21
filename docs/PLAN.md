@@ -607,7 +607,7 @@ user://shop_owned.json   (gerado em runtime)
 6. [feito] **`static requested_section`** consumido/resetado em `_ready` (§5.4).
 7. [feito] **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
    emissão (§5.3); atualizar docstring.
-8. **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
+8. [feito] **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
    ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
 9. **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
    (§5.3, item 3).

@@ -37,6 +37,7 @@ const EMPTY_HINTS := {
 }
 
 @onready var back_button: TextureButton = $Header/Back/Home
+@onready var wallet: WalletControl = $Wallet
 @onready var section_title: Label = $Content/Margin/Body/SectionTitle
 @onready var empty_hint: Label = $Content/Margin/Body/EmptyState/EmptyHint
 @onready var tabs: Array[Button] = [
@@ -50,6 +51,7 @@ const EMPTY_HINTS := {
 
 func _ready() -> void:
 	back_button.pressed.connect(_on_back_pressed)
+	wallet.shop_pressed.connect(_on_wallet_shop_pressed)
 	for i in tabs.size():
 		tabs[i].pressed.connect(_on_tab_pressed.bind(i))
 	# Aplica o pedido da pílula (se houver) e zera o estado estático.
@@ -60,6 +62,13 @@ func _ready() -> void:
 func _on_back_pressed() -> void:
 	InterfaceSoundManager.pluck()
 	get_tree().change_scene_to_file(HOME_SCENE)
+
+
+## Pílula tocada dentro da loja: vai para a seção Moedas SEM trocar de
+## cena (a pílula já é o saldo; o atalho aqui é só navegação de aba).
+func _on_wallet_shop_pressed() -> void:
+	InterfaceSoundManager.select_sound()
+	_select_section(Section.COINS)
 
 
 func _on_tab_pressed(section: int) -> void:

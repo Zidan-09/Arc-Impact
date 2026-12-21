@@ -5,6 +5,8 @@
 [ext_resource type="PackedScene" uid="uid://b8sku5tp0h8m2" path="res://components/ui/buttons/levels-button/LevelsButton.tscn" id="4_lvlbtn"]
 [ext_resource type="PackedScene" path="res://components/ui/buttons/settings-button/SettingsButton.tscn" id="5_settings"]
 [ext_resource type="PackedScene" path="res://components/ui/wallet/WalletControl.tscn" id="6_wallet"]
+[ext_resource type="Script" path="res://screens/home.gd" id="7_homescr"]
+[ext_resource type="PackedScene" path="res://components/ui/buttons/shop-button/ShopButton.tscn" id="8_shopbtn"]
 
 [node name="Home" type="Control" unique_id=1216157525]
 layout_mode = 3
@@ -13,6 +15,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("7_homescr")
 
 [node name="Background" parent="." unique_id=1989326724 instance=ExtResource("1_xi7s7")]
 layout_mode = 1
@@ -40,10 +43,16 @@ focus_neighbor_bottom = NodePath("../Levels")
 custom_minimum_size = Vector2(242, 100)
 layout_mode = 2
 focus_neighbor_top = NodePath("../Play")
+focus_neighbor_bottom = NodePath("../Shop")
+
+[node name="Shop" parent="Menu/VBox" instance=ExtResource("8_shopbtn")]
+custom_minimum_size = Vector2(242, 100)
+layout_mode = 2
+focus_neighbor_top = NodePath("../Levels")
 focus_neighbor_bottom = NodePath("../../Settings")
 
 [node name="Settings" parent="." unique_id=1425537149 instance=ExtResource("5_settings")]
-focus_neighbor_top = NodePath("../../Menu/VBox/Levels")
+focus_neighbor_top = NodePath("../../Menu/VBox/Shop")
 focus_neighbor_bottom = NodePath("../../Menu/VBox/Play")
 
 [node name="Wallet" parent="." instance=ExtResource("6_wallet")]
