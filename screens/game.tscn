@@ -108,6 +108,7 @@ color = Color(0, 0, 0, 1)
 visible = false
 
 [node name="Wallet" parent="UILayer" instance=ExtResource("4_wallet")]
+reward_only = true
 
 [node name="CoinFlight" parent="UILayer" instance=ExtResource("5_flight")]
 

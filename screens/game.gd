@@ -470,6 +470,11 @@ func _on_target_hit(_body: Bullet) -> void:
 	# é persistido mesmo se o jogo fechar no meio da animação e a
 	# recompensa é idempotente (só o delta inédito, ver CoinWallet).
 	var coins_granted := CoinWalletScript.claim_victory(level_number, result.stars)
+	# Contexto REWARD da cápsula (regras de visibilidade centralizadas no
+	# WalletControl): granted == 0 (rejogabilidade/derrota/sandbox) mantém
+	# a cápsula oculta na partida.
+	if coins_granted > 0:
+		wallet.play_reward_granted(coins_granted)
 	victory_popup.show_result(result, record, coins_granted)
 
 
@@ -530,18 +535,19 @@ func _on_star_animation_finished() -> void:
 
 ## Chegada das moedas: só agora o saldo EXIBIDO acompanha o persistido.
 ## A concessão em si já foi gravada na vitória (CoinWallet) — isto é
-## pura apresentação.
+## pura apresentação. `complete_reward` faz refresh + pop e agenda a
+## saída automática da cápsula após o delay configurado.
 func _on_coin_flight_arrived() -> void:
-	wallet.refresh()
-	wallet.play_balance_pop()
+	wallet.complete_reward()
 
 
 ## Popup saiu de vista (retry/next recarregam a fase no mesmo nó, pausa,
-## troca de tela): corta qualquer voo em andamento e sincroniza a
-## carteira — sem a animação o saldo segue correto.
+## troca de tela): corta qualquer voo em andamento e a recompensa em
+## exibição — sem a animação o saldo segue correto (cancel_reward
+## sincroniza o label e esconde a cápsula).
 func _on_popup_hidden() -> void:
 	coin_flight.stop()
-	wallet.refresh()
+	wallet.cancel_reward()
 
 
 func _on_popup_home() -> void:

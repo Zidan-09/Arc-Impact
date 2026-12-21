@@ -200,7 +200,7 @@ func _test_wallet() -> void:
 	root.add_child(wallet)
 	await process_frame
 	_check(wallet.mouse_filter == Control.MOUSE_FILTER_IGNORE, "carteira ignora mouse")
-	_check(wallet.get_node("CoinIcon").texture == COIN_ICON, "ícone é o coin.png")
+	_check(wallet.get_node("Row/CoinIcon").texture == COIN_ICON, "ícone é o coin.png")
 	_check(wallet.balance_label.text == str(CoinWalletScript.balance()), "saldo exibido reflete o CoinWallet")
 	# refresh() relê do disco (valor adulterado na tela é corrigido).
 	wallet.balance_label.text = "123456"
