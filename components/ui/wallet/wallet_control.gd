@@ -16,9 +16,11 @@ extends PanelContainer
 ## métodos no fluxo da vitória (máquina de estados da tela), nenhum
 ## `visible = true/false` espalhado.
 ##
-## `mouse_filter = IGNORE` na raiz e nos filhos de conteúdo: a cápsula
-## nunca rouba toque/mira (precedente do HUD). O botão "+", quando
-## existir, é a única parte interativa.
+## `mouse_filter = IGNORE` na raiz: a cápsula nunca rouba toque/mira além
+## do próprio `Row` (precedente do HUD). O `Row` é STOP e emite
+## `shop_pressed` ao ser tocado — atalho para a loja (o consumidor decide:
+## home/partida trocam de cena; dentro da loja, só troca de seção). O
+## botão "+", oculto, continua reservado e emite `add_pressed`.
 ##
 ## Nota de layout: âncora superior-direita com retângulo zero + grow para a
 ## esquerda/baixo ⇒ a cápsula abraça o conteúdo (largura dinâmica) e fica
@@ -26,6 +28,8 @@ extends PanelContainer
 ## pausa/settings (mesma linha vertical), sem sobreposição.
 
 signal add_pressed
+## Toque na cápsula (exceto no "+"): pede abertura da loja na seção Moedas.
+signal shop_pressed
 
 const CoinWalletScript := preload("res://components/systems/wallet/coin_wallet.gd")
 
@@ -41,10 +45,13 @@ const COUNT_DURATION := 0.6
 @export var reward_only := false
 ## Segundos entre a conclusão do recebimento e a saída automática.
 @export var hide_delay := 2.0
-## Botão "+": oculto por padrão (não há loja no MVP). Ligue quando houver
-## ação real e conecte `add_pressed` — sem ação, fica oculto (§6 escopo).
+## Botão "+": oculto por padrão (atalho futuro para a seção Moedas da
+## loja). O atalho atual da loja é tocar a própria cápsula
+## (`shop_pressed`); ligue `show_add_button` só quando houver ação real
+## no "+" e conecte `add_pressed`.
 @export var show_add_button := false
 
+@onready var row: HBoxContainer = $Row
 @onready var coin_icon: TextureRect = $Row/CoinIcon
 @onready var balance_label: Label = $Row/Balance
 @onready var add_button: Button = $Row/AddButton
@@ -59,6 +66,8 @@ var _pop_tween: Tween = null
 func _ready() -> void:
 	add_button.visible = show_add_button
 	add_button.pressed.connect(_on_add_pressed)
+	# Toque na cápsula (filhos IGNORE sobem para o Row) => atalho da loja.
+	row.gui_input.connect(_on_row_gui_input)
 	refresh()
 	if reward_only:
 		# Gameplay ativo: cápsula fora da tela até haver recompensa.
@@ -67,6 +76,15 @@ func _ready() -> void:
 
 func _on_add_pressed() -> void:
 	add_pressed.emit()
+
+
+## Toque/click no Row emite `shop_pressed`. Emulado de toque
+## (`emulate_mouse_from_touch`, padrão do Godot) chega como
+## InputEventMouseButton — mesmo caminho dos botões de menu.
+func _on_row_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT:
+		shop_pressed.emit()
 
 
 ## Relê o saldo persistido. Chamado ao entrar na tela e por `game.gd` em

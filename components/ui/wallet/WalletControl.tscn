@@ -63,7 +63,7 @@ script = ExtResource("1_wallet")
 
 [node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
-mouse_filter = 2
+mouse_filter = 0
 theme_override_constants/separation = 10
 alignment = 1
 

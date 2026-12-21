@@ -605,7 +605,7 @@ user://shop_owned.json   (gerado em runtime)
    `SectionTitle`/`EmptyHint` do mapa de copy (§3.3).
 5. [feito] **Painel de conteúdo:** `Content` com moldura dupla + `EmptyState`.
 6. [feito] **`static requested_section`** consumido/resetado em `_ready` (§5.4).
-7. **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
+7. [feito] **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
    emissão (§5.3); atualizar docstring.
 8. **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
    ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
