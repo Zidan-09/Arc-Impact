@@ -611,7 +611,7 @@ user://shop_owned.json   (gerado em runtime)
    ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
 9. [feito] **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
    (§5.3, item 3).
-10. **Probe de navegação** `tests/probes/_probe_shop_nav.gd` (padrão de
+10. [feito] **Probe de navegação** `tests/probes/_probe_shop_nav.gd` (padrão de
     `screens/tests/sandbox_nav_probe.gd`): home → loja (seção Skins) → home;
     home → pílula → loja (seção Moedas) → home; loja → pílula → troca para
     Moedas sem trocar de cena.
