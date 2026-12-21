@@ -1,667 +1,660 @@
-# Plano técnico — Sistema de Moedas do Jogador
+# Plano técnico — Loja interna do jogo
 
-> Documento de planejamento **já implementado** (etapas 1–9 do §9 concluídas;
-> validações do §10 executadas — ver §11). Fonte de verdade: o código do
-> projeto. Todos os caminhos abaixo foram verificados por leitura real dos
-> arquivos.
-
----
-
-## 1. Visão geral
-
-Funcionalidade: carteira de moedas do jogador. Moedas são ganhas ao concluir
-fases da campanha, com recompensa-base por primeira conclusão e recompensas
-incrementais por estrelas **ainda não reivindicadas** naquela fase. O saldo é
-persistido localmente, exibido no topo da tela inicial (sprite
-`assets/sprite/coin/coin.png`) e animado em direção à carteira no popup de
-vitória. Loja/compras ficam fora do escopo, mas a API da carteira prevê
-débito futuro.
-
-Fluxo resumido:
-
-1. Vitória em `game.gd::_on_target_hit` → `ScoreProgressStore.record_best`
-   (já existe) e, em seguida, `CoinWallet.claim_victory(level, stars)` —
-   calcula apenas as conquistas **inéditas**, atualiza saldo + histórico da
-   fase em **uma única escrita atômica** e devolve as moedas concedidas.
-2. O popup de vitória recebe `coins_granted` e emite
-   `star_animation_finished` ao fim da animação de estrelas.
-3. `game.gd` dispara o voo das moedas (`CoinFlight`) da área do popup até a
-   carteira no topo; ao chegar, a carteira atualiza o saldo exibido.
-4. A home (`home.tscn`) instancia o mesmo componente `WalletControl`, que
-   lê o saldo em `_ready`.
-
-Princípio arquitetural: **persistência e regras ficam em um único serviço
-estático (`CoinWallet`); UI e animação são apenas apresentação**. A concessão
-acontece no momento da vitória (sobrevive a fechamento do jogo no meio da
-animação); a animação é cosmética e nunca participa da contabilidade.
+> Documento de planejamento (**etapa atual: apenas estrutura visual + navegação**).
+> Substitui o planejamento anterior do sistema de moedas (já implementado;
+> histórico preservado no git). Fonte de verdade: o código do projeto. Todos os
+> caminhos, APIs e valores abaixo foram verificados por leitura real dos arquivos.
 
 ---
 
-## 2. Diagnóstico da arquitetura atual
+## 0. Escopo desta etapa (resumo executivo)
 
-### 2.1 Progresso das fases
-
-- `components/systems/save/save_manager.gd` (`class_name SaveManager`,
-  `RefCounted` estático): arquivo `user://save.json` com
-  `{version, level, seed}` (versão 1). `load_progress()` nunca falha
-  (padrão fase 1); `save_progress()` é **monotônico** (nunca regride) e só
-  grava com mudança real; escrita atômica `.tmp` → `.bak` → rename.
-- `reset_progress()` força a fase 1 (usado pelo botão Reset da home).
-- A seed da fase é derivada: `seed_for_level(level, base_level, base_seed)
-  = base_seed + (level - base_level)`.
-
-### 2.2 Pontuação e estrelas
-
-- `components/systems/score/score_tracker.gd` + `score_profile.gd` +
-  `score_result.gd`: `ScoreTracker.close_victory()` calcula
-  `result.stars = profile.stars_for(total)` — limiares 1000/2000/3000 →
-  0..3 estrelas. `close_defeat()` define `stars = 0` (perfil sem estrelas) ou
-  `-1`.
-- `components/systems/score/score_progress_store.gd`
-  (`class_name ScoreProgressStore`, estático): arquivo
-  `user://score_progress.json` com
-  `{version, levels: {"<level>": {"best_score": int, "best_stars": int}}}`.
-  - `record_best(level, score, stars)` é **monotônico** (`maxi` por campo),
-    devolve `{"previous": {...}, "current": {...}}` e grava de forma atômica
-    (`.tmp`/`.bak`/rename) — mesmo protocolo do `SaveManager`.
-  - `load_all()` / `best_for(level)` / `reset()`.
-- Exibição: `screens/levels.gd` lê `load_all()` e monta
-  `stars_by_level` para o mapa de fases (`level-map`).
-
-**Conclusão-chave:** o projeto **já persiste, por fase, o melhor número de
-estrelas**, com o retorno `previous/current` exatamente no ponto da vitória.
-A base de dados necessária à regra de recompensas incrementais já existe.
-
-### 2.3 Identidade da fase
-
-- Fase da campanha = inteiro `level_number` em `screens/game.gd`; chaves de
-  dicionário usam `str(level)` (padrão do `ScoreProgressStore`).
-- Sandbox/custom usa `level_number = 0` e ramos isolados
-  (`sandbox_mode/sandbox_def`) — nunca passa pela persistência da campanha.
-
-### 2.4 Confirmação de vitória
-
-`screens/game.gd::_on_target_hit()` (linha ~443) é o **único** ponto de
-vitória:
-
-```
-won/game_over já guardados →
-result = _close_score_victory()            # ScoreTracker fecha ScoreResult
-if sandbox: show_sandbox_result(); return  # NÃO persiste nada
-SaveManager.save_progress(level+1, seed+1) # monotônico
-record = ScoreProgressStore.record_best(level, total, stars)
-victory_popup.show_result(result, record)
-```
-
-Guardas `won`/`game_over` impedem disparo duplo no mesmo tentativa. Derrota
-(`_defeat()`) e sandbox **não** tocam em `record_best`.
-
-### 2.5 Popup de vitória
-
-- `components/ui/game-popup/game_popup.gd` + `GamePopup.tscn`, instanciado
-  em `screens/game.tscn` como `$UILayer/LevelCompletePopup` (Control cheio,
-  Overlay ColorRect + Panel 520×520 centralizado).
-- Sinais `home_pressed/retry_pressed/next_pressed/levels_pressed`;
-  `process_mode = PROCESS_MODE_ALWAYS`.
-- Animação de estrelas interna: `_start_star_animation()` cria um `Tween`
-  (`STAR_INTERVAL = 0.6 s` por estrela, pop de escala `1.45`), morto em
-  `_stop_star_animation()` também via `NOTIFICATION_VISIBILITY_CHANGED`
-  (padrão de interrupção já estabelecido).
-- `show_result(result, record, has_next_level=true)` é o entry point da
-  vitória de campanha; `show_sandbox_result`/`show_defeat_result` rejeitam
-  detalhes de estrelas/record.
-
-### 2.6 Tela inicial
-
-- `screens/home.tscn` **sem script**: raiz `Control` full-rect →
-  `Background` (imagem + shapes procedurais) → `CenterContainer/Menu/VBox`
-  (Play, Levels) → `Settings` (`SettingsButton.tscn`, âncora top-right,
-  x −60..−10, y 25..75).
-- Área superior-central **livre** (sem logo nem barra). Topo-esquerdo e
-  topo-direito ocupados apenas pelos botões.
-- A home é recarregada por `change_scene_to_file` a cada retorno — estado
-  visual lido em `_ready` é suficiente (nenhum signal global necessário).
-
-### 2.7 Assets e sprites
-
-- `assets/sprite/coin/coin.png` **existe** (1024×1024, importado; sem
-  referências em código hoje). Ícones/estrelas seguem o padrão
-  `preload("res://assets/...")` em constantes do script (ver
-  `game_popup.gd` `FULLY_STAR`/`EMPTY_STAR`).
-- Regra do projeto (AGENTS §6): sem novos assets — o `coin.png` cobre
-  toda a necessidade visual; **nenhum som novo** será criado (se desejar
-  SFX de moeda, solicitar asset ao usuário).
-
-### 2.8 Recursos de animação
-
-- Todo o jogo anima com **`Tween` via `create_tween()`**:
-  `game_popup.gd` (estrelas), `game.gd` (véu de entrada),
-  `cannon.gd` (recuo), `impact_text.gd` (flutuante, com padrão de
-  criação/destruição de nó + `mouse_filter = MOUSE_FILTER_IGNORE`),
-  `obstacle.gd`. `AnimationPlayer` só existe em `intro.tscn` (cena, não
-  código). Não há AnimationPlayer/AnimatedSprite em componentes.
-- Precedente de "prewarm" existe: `BulletTrail.prewarm` no fluxo de
-  `game.gd` (LoadState.PREWARMING).
-
-### 2.9 Padrões e convenções
-
-- Managers/dados: `class_name` + funções **estáticas** em `RefCounted`,
-  sem Nodes, sem RNG global, parâmetro `path` injetável para testes.
-- Persistência: 3 arquivos separados por responsabilidade
-  (`save.json`, `settings.json`, `custom_levels.json`) — nunca misturar
-  concerns; escrita atômica tmp→bak→rename com `remove` prévio no Windows;
-  só grava quando há mudança real.
-- Telas (`game.gd`, `levels.gd`) sem `class_name`, acessam domínios via
-  `const XScript := preload(...)`; comunicação UI↔jogo por **sinais**.
-- Sem autoloads novos sem justificativa (hoje só `BackgroundMusic` e
-  `InterfaceSounds`).
-- Comentários em PT-BR explicando o "porquê".
-
-### 2.10 Testes
-
-- Unidade/probe por domínio em `components/*/*/tests/*_test.gd` e
-  `*_probe.gd`: `extends SceneTree`, rodam com
-  `godot --headless --path . -s res://...`, saída `X_TEST: PASS` e
-  `quit(failures)`. Ex.: `score/tests/score_progress_store_test.gd`
-  (usa `PATH` temporário + limpeza de `.tmp`/`.bak`).
-- Probes de UI/fluxo em `tests/probes/_probe_*.gd` (ex.:
-  `_probe_star_anim.gd` cobre o popup animado com `await` + condições) e
-  `screens/tests/*.gd` (navegação).
-- Validação obrigatória antes de concluir: import headless, `--check-only`
-  dos scripts alterados, smoke da cena, probes do domínio tocado.
-
----
-
-## 3. Regras de negócio
-
-### 3.1 Constantes
-
-| Constante | Valor |
-|---|---:|
-| `BASE_COINS` (concluir a fase, 1ª vez) | 5 |
-| `STAR_COINS[0]` (1ª estrela) | +10 |
-| `STAR_COINS[1]` (2ª estrela) | +15 |
-| `STAR_COINS[2]` (3ª estrela) | +20 |
-| Máximo por fase | 50 |
-
-### 3.2 Definição de estado por fase
-
-Para cada fase `level`, a carteira guarda:
-
-- `claimed`: a entrada existe no histórico da carteira ⇒ recompensa-base já
-  concedida (a entrada é criada **junto** com a primeira concessão).
-- `stars_claimed`: maior número de estrelas **já reivindicado** (0..3).
-
-### 3.3 Fórmula (função pura)
-
-```
-coins_for(level, current_stars):
-    current = clamp(current_stars, 0, 3)
-    if level não tem entrada na carteira:          # primeira conclusão
-        return BASE_COINS + sum(STAR_COINS[0..current-1])
-    prior = stars_claimed(level)
-    return sum(STAR_COINS[prior..current-1])       # 0 se current <= prior
-```
-
-Concessão (`claim_victory(level, stars)`):
-
-1. `grant = coins_for(...)`; se `grant == 0` → retorna 0 **sem gravar**.
-2. Atualiza `stars_claimed = max(prior, stars)` (ou cria a entrada),
-   `coins += grant`, grava tudo em **uma escrita atômica**.
-3. Se a gravação falhar → nenhum estado muda → retorna 0 (próxima vitória
-   re-tenta; auto-curável, nunca duplica).
-4. Retorna `grant`.
-
-Idempotência: chamar duas vezes com os mesmos dados → a segunda devolve 0
-(a entrada já existe / `stars_claimed` já cobre `stars`).
-
-### 3.4 Cenários (conferidos contra a fórmula)
-
-| # | Conclusão anterior | Atual | Cálculo | Concedido | Acumulado |
-|---|---|---|---|---:|---:|
-| S1a | nenhuma | 1★ | 5+10 | 15 | 15 |
-| S1b | 1★ | 2★ | STAR_COINS[1] | 15 | 30 |
-| S2a | nenhuma | 2★ | 5+10+15 | 30 | 30 |
-| S2b | 2★ | 3★ | STAR_COINS[2] | 20 | 50 |
-| S3a | nenhuma | 3★ | 5+10+15+20 | 50 | 50 |
-| S3b | 3★ | 1★ | prior 3 > 1 | 0 | 50 |
-| S4a | nenhuma | 1★ | 5+10 | 15 | 15 |
-| S4b | 1★ | 0★ | prior 1 > 0 | 0 | 15 |
-| — | nenhuma (1ª vez) | 0★ | 5 (só base) | 5 | 5 |
-| — | 0★ | 1★ | STAR_COINS[0] | 10 | 15 |
-
-Máximo por fase = 5+10+15+20 = 50, atingido uma única vez.
-
-### 3.5 Casos especiais
-
-- **Derrota**: `_defeat()` não chama `record_best` nem `claim_victory` → 0
-  moedas.
-- **Sandbox/custom**: branch `sandbox_mode` retorna antes da persistência →
-  0 moedas (nunca escreve em save/score/wallet).
-- **Replay de fase antiga pela tela Levels**: `SaveManager` é no-op
-  (monotônico), mas `claim_victory` roda normalmente e paga apenas as
-  conquistas inéditas — é exatamente o motor de rejogabilidade.
-- **Vitória dupla no mesmo tentativa**: impossível (guard `won` em
-  `_on_target_hit`) e, mesmo assim, `claim_victory` é idempotente.
-- **`result.stars == -1`** (perfil sem estrelas): clamp para 0 → só a base.
-
----
-
-## 4. Arquitetura proposta
-
-### 4.1 `CoinWallet` (novo — domínio + persistência)
-
-`components/systems/wallet/coin_wallet.gd` — `class_name CoinWallet
-extends RefCounted`, tudo estático (mesmo molde do `ScoreProgressStore`):
-
-| Membro | Responsabilidade |
+| Nesta etapa (implementar agora) | Etapas futuras (apenas preparar/ planejar) |
 |---|---|
-| `WALLET_PATH = "user://wallet.json"`, `WALLET_VERSION = 1` | arquivo próprio (4º arquivo de persistência, concern separado) |
-| `BASE_COINS`, `STAR_COINS` | regras de negócio num só lugar |
-| `balance() -> int` | saldo atual (leitura tolerante + migração) |
-| `claim_victory(level, stars) -> int` | cálculo + escrita atômica + idempotência (§3.3) |
-| `spend(amount) -> bool` | **API de débito pronta para a loja**, validando `amount > 0` e `saldo >= amount`; nenhum chamador hoje (fora de escopo) |
-| `coins_for_victory(prior_stars, has_claimed, stars) -> int` | função pura testável sem I/O |
-| `reset()` | zera saldo + histórico (botão Reset) |
-| `load()/ _read()/_write()` | leitura tolerante (principal + `.bak`), sanitização, escrita tmp→bak→rename idêntica ao `ScoreProgressStore` |
-| `_migrate_legacy()` | semente de compatibilidade (§5.3) |
+| Tela `screens/shop.tscn` + `screens/shop.gd` com 5 seções e navegação por abas | Produtos reais (cards, preços, descrições, imagens, estados de aquisição) |
+| Botão da loja na home (`ShopButton`) | Compras com moedas (`CoinWallet.spend`, registro de aquisição) |
+| Pílula de moedas como atalho → loja na seção **Moedas** | Pacotes de moedas com dinheiro real (Google Play Billing) |
+| Saldo (pílula `WalletControl`) visível na loja | Remoção de anúncios efetiva, anúncios |
+| Estados vazios ("EM BREVE") polidos por seção | Carregamento/indisponibilidade de catálogo remoto |
+| Sinal `shop_pressed` no `WalletControl` | Backend de compras, restauração de compras, receipt validation |
+| — (nenhuma persistência nova) | `ShopCatalog`, `ShopOwnershipStore`, `ProductCard`, etc. |
 
-Por que **não** nos outros pontos:
-
-- Não em `SaveManager`/`save.json`: o projeto exige arquivos separados por
-  concern (AGENTS §5.7) e o save tem protocolo/monotonicidade próprios.
-- Não em `ScoreProgressStore`: o saldo é global, não por fase; a loja futura
-  debitaria saldo pelo "score store" — acoplamento indevido. O score store
-  continua dono de `best_score/best_stars` (exibição no mapa), a carteira é
-  dona do que foi **reivindicado** (`stars_claimed`).
-- Não como autoload: `preload` estático resolve (precedente:
-  `ScoreProgressStoreScript` em `game.gd`/`levels.gd`/`reset_button.gd`).
-- Não espalhado por telas: só `game.gd` chama `claim_victory`; UI apenas
-  lê `balance()`.
-
-### 4.2 `WalletControl` (novo — apresentação do saldo)
-
-`components/ui/wallet/wallet_control.gd` + `WalletControl.tscn`
-(`class_name WalletControl`): Control autocontido com:
-
-- `TextureRect` do `coin.png` (~40×40, `expand_mode`/`stretch_mode` para
-  escalar o 1024²) + `Label` do saldo, em HBox.
-- `mouse_filter = MOUSE_FILTER_IGNORE` (nunca rouba toque — precedente:
-  HUD e `impact_text`).
-- `refresh()`: relê `CoinWallet.balance()`; chamado em `_ready`.
-- `play_balance_pop()`: pop de escala ao receber (mesma curva
-  `TRANS_BACK/EASE_OUT` das estrelas).
-
-Instanciado em **dois** lugares (mesmo componente, sem duplicação):
-`home.tscn` (exigência §5) e `game.tscn`/`UILayer` (alvo visível do voo —
-ver decisão §6.2).
-
-### 4.3 `CoinFlight` (novo — animação de recebimento)
-
-`components/ui/wallet/coin_flight.gd` + `CoinFlight.tscn`
-(`class_name CoinFlight`): overlay full-rect com pool de 8 `TextureRect`
-do `coin.png` pré-criados no `_ready` (zero alocação no momento da
-vitória), `mouse_filter = MOUSE_FILTER_IGNORE`, `PROCESS_MODE_ALWAYS`
-(mesmo padrão do popup). API: `play(granted, from_rect, target_pos)` +
-sinal `arrived`.
-
-### 4.4 Integração (modificações em fluxos existentes)
-
-- `screens/game.gd::_on_target_hit` (depois de `record_best`):
-
-  ```
-  var record := ScoreProgressStoreScript.record_best(...)
-  var granted := CoinWalletScript.claim_victory(level_number, result.stars)
-  victory_popup.show_result(result, record, granted)
-  ```
-
-- `game_popup.gd`: `show_result(result, record, coins_granted := 0)`
-  (default preserva todos os chamadores/probes atuais) e novo sinal
-  `star_animation_finished` emitido no fim do `Tween` de estrelas
-  (`_start_star_animation` ganha callback final; com 0 estrelas o tween
-  vazio completa no frame seguinte — jogo então aplica um pequeno atraso
-  de graça antes do voo). **`GamePopup.tscn` não muda.**
-- `game.gd` orquestra (padrão de compositor da cena): conecta
-  `star_animation_finished` → `coin_flight.play(granted, popup.panel,
-  wallet)`; em `CoinFlight.arrived` → `wallet.refresh()` +
-  `play_balance_pop()`. Se o popup for ocultado no meio do voo
-  (`NOTIFICATION_VISIBILITY_CHANGED`, padrão já existente) → matar o voo e
-  chamar `wallet.refresh()` (o saldo já foi persistido na vitória; só o
-  cosmético se perde).
-- `reset_button.gd`: adicionar `CoinWalletScript.reset()` ao lado de
-  `SaveManager.reset_progress()` e `ScoreProgressStore.reset()` (consistência
-  dos três domínios de progresso).
-
-### 4.5 Decisões deliberadas
-
-1. **Concessão na vitória, animação depois.** O saldo é persistido antes
-   de qualquer animação — fechar o jogo no meio do voo não perde moedas e
-   nunca duplica (a animação é apenas apresentação).
-2. **Sem signal global de saldo.** A home é recarregada a cada retorno
-   (`change_scene_to_file`) e lê em `_ready`; na partida, o `WalletControl`
-   é atualizado por `refresh()` explícito. Evita estado global novo.
-3. **Sem novos sons/imagens.** Só `coin.png` (já existente). SFX de moeda
-   fica fora do escopo (exigiria novo asset → pedir ao usuário).
-4. **Sem `"+N moedas"` no popup.** A animação + atualização do saldo já
-   comunicam a recompensa; mantém `GamePopup.tscn` intocado.
+**Restrições desta etapa:** não criar produtos fictícios, não implementar
+consumo de moedas, pagamentos, anúncios, não alterar o funcionamento do
+`CoinWallet`, não criar segunda implementação de saldo.
 
 ---
 
-## 5. Persistência e compatibilidade
+## 1. Diagnóstico da arquitetura atual
 
-### 5.1 Arquivo `user://wallet.json`
+### 1.1 Cenas e telas
 
-```json
-{
-  "version": 1,
-  "coins": 45,
-  "levels": {
-    "3": {"stars": 2, "coins": 30},
-    "12": {"stars": 3, "coins": 50}
-  }
-}
+- Tela inicial: `screens/home.tscn` (**não tem script** — não existe
+  `home.gd`). A navegação vive dentro dos próprios componentes de botão.
+- Telas de menu seguem um padrão comum (verificado em `settings.tscn`,
+  `levels.tscn`, `custom_levels.tscn`):
+  ```
+  Root (Control, anchors_preset=15 full-rect, script da tela)
+  ├── Background   ← instância de components/environment/background/levels/Background.tscn
+  ├── Dim          ← ColorRect full-rect, ex. Color(0.02,0.02,0.06,0.45), mouse_filter=2
+  ├── Header       ← Control top-wide (offset_bottom≈100), mouse_filter=2
+  │   ├── Back     ← HBoxContainer top-left (offsets 18,26–240,74), separation 10–12
+  │   │   ├── Home ← TextureButton 44–48px, texture_normal=back/inactive_back.png,
+  │   │   │          texture_pressed=back/active_back.png, ignore_texture_size=true,
+  │   │   │          stretch_mode=5, tooltip_text="Voltar para a home"
+  │   │   └── BackLabel ← Label "VOLTAR", font press-start-2p, 12–14px,
+  │   │                    cor Color(0.95,0.9,1,0.75)
+  │   └── Title    ← Label full-width centralizado, font_size 36–40
+  └── (conteúdo da tela: Painel/Mapa/etc.)
+  ```
+- Viewport base 1280×720, `stretch=canvas_items`, `aspect=expand`
+  (`project.godot`) — layout deve funcionar em landscape Android.
+
+### 1.2 Navegação entre telas
+
+- **Não há helper, back-stack ou transição compartilhada.** Padrão único:
+  `get_tree().change_scene_to_file("res://screens/xxx.tscn")` com
+  `const XXX_SCENE := "res://..."` no topo de cada script (35 ocorrências).
+- Som de navegação: `InterfaceSoundManager.pluck()` (autoload
+  `InterfaceSounds`) chamado **imediatamente antes** do `change_scene_to_file`
+  — é autoload justamente porque o botão é liberado junto com a cena.
+  Seleções usam `InterfaceSoundManager.select_sound()` (`levels.gd`).
+- Estado entre cenas = `static var` no script (sobrevive à troca de cena):
+  `game.gd` (`requested_level`, `return_scene`, trio sandbox) e
+  `SandboxEditorState`. **Esse é o mecanismo a repetir para pedir a seção da
+  loja.**
+- Retorno ao home é sempre explícito: `change_scene_to_file("res://screens/home.tscn")`.
+- Só `game.tscn` tem transição com véu (EntryVeil); telas de menu trocam
+  instantaneamente — a loja seguirá o padrão de menu (troca instantânea).
+
+### 1.3 Botões de menu (padrão a copiar)
+
+- Cena = raiz `TextureButton` + par de sprites `inactive_*.png`
+  (`texture_normal`) / `active_*.png` (`texture_pressed`), sem atlas, sem
+  `texture_hover`; `ignore_texture_size=true`, `stretch_mode=5`
+  (`KEEP_ASPECT_CENTERED`), tamanho via `custom_minimum_size`/offsets.
+- Script:
+  ```gdscript
+  extends TextureButton
+  const SOME_SCENE := "res://screens/xxx.tscn"
+  func _ready() -> void:
+      pressed.connect(_on_pressed)
+  func _on_pressed() -> void:
+      InterfaceSoundManager.pluck()
+      get_tree().change_scene_to_file(SOME_SCENE)
+  ```
+- Não existe classe base nem theme compartilhado: é **convenção replicada por
+  componente** (`play-button`, `levels-button`, `settings-button`,
+  `custom-button`...). O anel de foco gamepad é feito com `focus_neighbor_*`
+  declarado em `home.tscn` (Play ⇄ Levels ⇄ Settings).
+
+### 1.4 Pílula de moedas (`WalletControl`)
+
+- `components/ui/wallet/wallet_control.gd` (`class_name WalletControl`,
+  `extends PanelContainer`) + `WalletControl.tscn`.
+- Instanciada em **`screens/home.tscn`** (child direto, sem overrides →
+  `reward_only=false`, sempre visível) e em **`screens/game.tscn`**
+  (`reward_only=true`, nasce oculta).
+- Árvore: `Wallet (PanelContainer)` → `Row (HBoxContainer)` → `CoinIcon`
+  (36×36, `assets/sprite/coin/coin.png`) + `Balance (Label, font_size 30)`
+  + `AddButton (Button, visible=false, text="+")`.
+- **Todos os nós estão com `mouse_filter=2 (IGNORE)`** — a pílula nunca
+  intercepta toque (regra documentada no próprio script: não roubar mira).
+- API pública: `refresh()`, `play_balance_pop()`, `play_reward_granted(n)`,
+  `complete_reward()`, `cancel_reward()` e **`signal add_pressed`** (emitido
+  pelo "+" oculto; **zero consumidores no código — reservado para loja**).
+- O script já documenta: *"sem signal global de saldo"* — consumidores chamam
+  `refresh()` quando precisam.
+- Saldo lido via `preload(".../coin_wallet.gd").balance()`.
+
+### 1.5 Sistema de moedas (`CoinWallet`)
+
+- `components/systems/wallet/coin_wallet.gd` — `class_name CoinWallet`,
+  `extends RefCounted`, **100% `static func`, sem Node, sem signals**.
+- API: `balance()`, `claim_victory(level, stars)`, `coins_for_victory(...)`,
+  **`spend(amount) -> bool`** (existe, sem nenhum chamador — documentado como
+  "débito para a futura loja"), `reset()`, `load_wallet()`.
+- Persistência `user://wallet.json`, escrita atômica tmp→bak→rename, invariante
+  `coins == Σ levels[*].coins`.
+- Mesmo padrão de `ScoreProgressStore` / `SaveManager` / `SettingsManager`:
+  store estático, sem cache, sem notificação — quem precisa re-lê do disco.
+- **Nenhum consumidor lê os `.json` diretamente** — só via `CoinWallet`.
+
+### 1.6 Identidade visual
+
+- **Fonte única:** `assets/font/press-start-2p/press_start_2p_regular.ttf`,
+  aplicada por `theme_override_fonts/font` por nó (não há theme global em
+  `project.godot` nem `.tres` de tema no projeto).
+- Neon = `StyleBoxFlat` (borda + `shadow_color` roxo como glow) e
+  `font_outline_color`/`font_shadow_color` nos Labels. **Sem shaders de glow
+  em UI** (shader só em power-slider e fire-button).
+- Paleta principal usada nas telas de menu:
+
+  | Cor (hex) | Uso |
+  |---|---|
+  | `#22D3EE` ciano | título "FASES" (levels/custom), com sombra `#D946EF` |
+  | `#D76BFD` rosa-lilás | título settings (outline `#5C1A8C`) |
+  | `#A65CF5` lilás | borda de frame interno |
+  | `#7B40D6` roxo médio | borda de painel |
+  | `#732ED9 @35%` | shadow/glow de painel (`shadow_size=18`) |
+  | `#120821 @97%` | fundo de painel (settings) / `#140D21 @95%` (custom) |
+  | `#0D051A/#020206 @45%` | Dim full-screen |
+  | `#F2E6FF @75%` | texto secundário ("VOLTAR", subtítulos) |
+  | `#F59E0B` âmbar | hints |
+  | `#232349` / `#69378C` / `#E6DCF5` | pílula do wallet (fundo/borda/texto) |
+- Tamanhos de fonte: título de tela 36–40, seções 18, "VOLTAR" 12–14,
+  saldo 30, hints 20.
+- Padrão de painel neon (settings.tscn): `StyleBoxFlat_panel` (fundo quase
+  preto roxo, borda 2px `#7B40D6`, radius 20, shadow roxo) + filho `Frame`
+  (`draw_center=false`, borda 3px `#A65CF5`, radius 15) = moldura dupla.
+
+### 1.7 Assets da loja (já fornecidos)
+
+- `assets/sprite/store/inactive_store.png` (estado normal) e
+  `assets/sprite/store/active_store.png` (estado pressionado) — banner
+  ~1349×760 com "LOJA" + carrinho neon; **seguem exatamente a convenção
+  `inactive_*`/`active_*` dos demais botões**.
+- ⚠️ Ainda **não foram importados pelo editor** (sem `.import`, pasta
+  `untracked` no git). Passo 1 da implementação: rodar o editor uma vez em
+  headless para gerar os `.import` antes de referenciar em `.tscn`.
+
+### 1.8 Menções existentes a loja (gatilhos já previstos)
+
+- `docs/PRD.md`: UC-06 "Gerenciar Loja / Cosméticos", RF-010, RN-08;
+  IAP "fora de escopo do MVP" (mas a ser suportado).
+- `docs/GDD.md` §Metagame: skins de canhão, trails, temas de UI.
+- `wallet_control.gd`: botão "+" oculto — "quando houver loja".
+- `coin_wallet.gd`: `spend()` — "débito para a futura loja".
+- `AGENTS.md` §5.9: `add_pressed` e `spend()` "prontos p/ loja futura".
+- **Não existe nenhuma cena/script de loja hoje** (grep shop/loja/store → 0
+  em `.gd`/`.tscn`).
+
+---
+
+## 2. Proposta de implementação
+
+Integração mínima e coerente com a arquitetura:
+
+1. **Nova tela** `screens/shop.tscn` + `screens/shop.gd`, construída sobre o
+   padrão exato das telas de menu (Background + Dim + Header/Back/Title +
+   pílula do wallet + painel neon de conteúdo).
+2. **Cinco seções** como abas (botões `toggle_mode` + `ButtonGroup`) dentro
+   da própria tela; `shop.gd` alterna o conteúdo do painel. Nenhuma cena por
+   seção nesta etapa.
+3. **Botão da loja na home** como componente `ShopButton` seguindo a convenção
+   de botões (par de sprites fornecidos + `pluck()` + `change_scene_to_file`).
+4. **Pílula de moedas vira atalho**: `WalletControl` ganha
+   `signal shop_pressed` (mantém `add_pressed` intacto) e passa a receber
+   toque (mudança de `mouse_filter` só no nó `Row`, sem efeito colateral de
+   layout). Quem hospeda a pílula decide a ação: home → abre a loja na seção
+   **Moedas**; loja → apenas troca para a seção **Moedas**; jogo → abre a
+   loja com teardown mínimo.
+5. **Estado entre cenas** para pedir a seção: `static var requested_section`
+   em `shop.gd` — mesmo mecanismo de `game.gd.return_scene`.
+6. **Zero persistência nova e zero mudança no `CoinWallet`** nesta etapa.
+
+### 2.1 Decisões concretas (com justificativa)
+
+| # | Decisão | Por quê |
+|---|---|---|
+| D1 | Tela `screens/shop.tscn` com script `screens/shop.gd` (sem `class_name`) | Padrão das demais telas (`levels.gd`, `settings.gd`...); referenciada por `preload`/const de string |
+| D2 | Abas = `Button` com `toggle_mode=true` + `ButtonGroup` + `StyleBoxFlat` | Não há sprites de aba e **não se deve inventar assets**; settings já usa pills de texto com `StyleBoxFlat` (ON/OFF, CtrlType) |
+| D3 | Seção inicial do botão da home = **Skins** (primeira seção); pílula força **Moedas** | Padrão determinístico; pílula sempre cai em Moedas "independentemente da seção anterior" (o `static` é consumido em `_ready`) |
+| D4 | Criar `screens/home.gd` novo (só com o wiring do wallet) | `home.tscn` não tem script; navegação por componente não serve aqui porque a pílula precisa de contexto (seção forçada). Arquivo novo, sem reescrever a home |
+| D5 | Sinal **novo** `shop_pressed` no `WalletControl`; `add_pressed` continua intocado e oculto | `add_pressed` é do botão "+" (sem consumidor); misturar semânticas quebraria o hook existente |
+| D6 | Tornar clicável apenas o nó `Row` (`mouse_filter=0 STOP`), raiz continua `IGNORE` | Sem mudança de layout (o `Row` já ocupa toda a pílula); filhos `IGNORE` deixam o evento subir para o pai; raiz `IGNORE` preserva o resto do comportamento |
+| D7 | `game.gd` conecta o sinal com teardown mínimo (`paused=false` + `change_scene_to_file`) | Pílula só aparece no jogo durante a recompensa da vitória; cena inteira é liberada na troca (popup/flight/wallet morrem junto) — nenhum estado a limpar além do `paused` |
+| D8 | Loja volta **sempre à home** (sem back-stack) | Projeto não tem back-stack; retorno explícito é a convenção |
+| D9 | Sem novos arquivos `.json`/stores nesta etapa | Compras/aquisições são etapa futura; criar store vazio seria abstração prematura |
+| D10 | Estados "loading/indisponível" **documentados como contrato, não implementados** | Hoje não há catálogo remoto nem async — não há o que carregar; implementar framework de estados agora seria complexidade prematura (só o estado vazio é real hoje) |
+
+---
+
+## 3. Estrutura da interface
+
+### 3.1 Árvore de nós de `screens/shop.tscn`
+
+```
+ShopScreen (Control, anchors_preset=15, mouse_filter=2, script=res://screens/shop.gd)
+├── Background            [instance components/environment/background/levels/Background.tscn]
+├── Dim (ColorRect)       full-rect, color=Color(0.02,0.02,0.06,0.45), mouse_filter=2
+├── Header (Control)      anchors_preset=10 (top-wide), offset_bottom=100, mouse_filter=2
+│   ├── Back (HBoxContainer)  offsets (18,26)-(240,74), separation=10
+│   │   ├── Home (TextureButton)  44×44, texture_normal=assets/sprite/buttons/back/inactive_back.png,
+│   │   │        texture_pressed=.../active_back.png, ignore_texture_size=true, stretch_mode=5,
+│   │   │        tooltip_text="Voltar para a home"
+│   │   └── BackLabel (Label)  "VOLTAR", font press-start-2p, font_size=14,
+│   │            font_color=Color(0.95,0.9,1,0.75), size_flags_vertical=4
+│   └── Title (Label)     full-width centralizado, offset_top=26/bottom=82,
+│            text="LOJA", theme_override_fonts/font=press-start-2p, font_size=40,
+│            font_color=Color(0.133,0.827,0.933)            # ciano neon (padrão levels)
+│            font_shadow_color=Color(0.851,0.275,0.937,0.9)  # sombra rosa = glow
+│            shadow_offset_x/y=0, horizontal_alignment=1
+├── Wallet                [instance components/ui/wallet/WalletControl.tscn]   ← sem overrides
+├── Tabs (HBoxContainer)  anchors_preset=10 (top-wide), offset_top=112, offset_bottom=176,
+│        alignment=1 (center), separation=12, mouse_filter=2
+│   ├── Skins (Button)     toggle_mode=true, group=SectionGroup, custom_minimum_size≈(150,52)
+│   ├── PowerUps (Button)  … text="POWER-UPS"
+│   ├── Upgrades (Button)  … text="MELHORIAS"
+│   ├── Coins (Button)     … text="MOEDAS"
+│   └── NoAds (Button)     … text="SEM ANÚNCIOS"
+├── Content (Panel)       anchors_preset=8 (center), ponto de partida offsets
+│   │                     (±520, -170..+270) — acima do centro p/ não encostar nas abas;
+│   │                     style=StyleBoxFlat_content (cópia do StyleBoxFlat_panel do settings:
+│   │                     bg Color(0.07,0.03,0.13,0.97), borda 2px Color(0.48,0.25,0.84),
+│   │                     corner_radius=20, shadow Color(0.45,0.18,0.85,0.35) size 18)
+│   ├── Frame (Panel)      full-rect + margem 6px, draw_center=false,
+│   │                      borda 3px Color(0.65,0.36,0.96), corner_radius=15
+│   └── Margin (MarginContainer) full-rect, margins 48/36/48/44, mouse_filter=2
+│       └── Body (VBoxContainer) separation=20, alignment=1 (center), mouse_filter=2
+│           ├── SectionTitle (Label)  font press-start-2p 20, cor ciano Color(0.133,0.827,0.933),
+│           │                         horizontal_alignment=1
+│           └── EmptyState (VBoxContainer, alignment=1, separation=14, horizontal_alignment=1)
+│               ├── EmptyTitle (Label)  "EM BREVE", font 24, cor Color(0.961,0.62,0.043)
+│               │                        (âmbar, padrão hint), outline roxo
+│               └── EmptyHint (Label)   font 14, cor Color(0.95,0.9,1,0.75), autowrap, alinhado
+└── [connection] nenhum no .tscn — tudo conectado em _ready (convenção do projeto)
 ```
 
-- `coins`: saldo atual (inteiro ≥ 0).
-- `levels[str(level)]`: fase já reivindicada — `stars` = maior estrela já
-  paga (presença da entrada ⇒ base paga), `coins` = total acumulado que
-  essa fase já gerou (auditoria).
-- **Invariante de consistência** (verificável em teste):
-  `coins == Σ levels[*].coins` — saldo e histórico são gravados juntos na
-  mesma escrita atômica, nunca divergem.
+Recursos sub-resources do `shop.tscn` espelham `settings.tscn`
+(`StyleBoxFlat_content`, `StyleBoxFlat_frame`, `ButtonGroup SectionGroup`,
+ext_resource da fonte press-start-2p).
 
-### 5.2 Escrita e leitura
+### 3.2 Estilo das abas (dentro da identidade neon)
 
-- Mesmo protocolo do `ScoreProgressStore`: `.tmp` → copia atual para
-  `.bak` → `remove` → `rename` (Windows); leitura tolerante tenta o
-  principal e cai para `.bak`; JSON inválido/ausente → defaults
-  (`coins: 0`, `levels: {}`) sem quebrar inicialização.
-- Só grava quando há mudança real (`grant == 0` → nenhum I/O).
-- Falha de escrita na concessão ⇒ rollback lógico (nenhum estado alterado)
-  ⇒ retorno 0 ⇒ re-tente automático na próxima vitória. Nunca há cenário
-  de cobrança dupla: a única fonte da decisão é o próprio arquivo da
-  carteira, gravado atomicamente junto com o saldo.
+`settings.gd` já constrói pills com `StyleBoxFlat` em runtime — mesmo
+tratamento:
 
-### 5.3 Migração de jogadores com progresso antigo
+- **Inativa:** `bg Color(0.08,0.05,0.13,0.95)`, borda 2px `Color(0.48,0.25,0.84)`,
+  radius 12, texto `Color(0.72,0.5,0.93)` (texto idle das pills), font 14.
+- **Ativa (pressed/checked):** `bg Color(0.16,0.08,0.26)`, borda 2px
+  `Color(0.133,0.827,0.933)` (ciano), texto `Color(0.4,0.93,1)`, sombra ciano
+  `shadow_size 10 @30%` — o mesmo par roxo→ciano do resto do jogo.
+- Mesmo `StyleBoxFlat` aplicado em `normal/hover/pressed/focus/disabled`
+  (padrão `_apply_pill_style` de `settings.gd`).
+- Alvo de toque ≥ 48px de altura (Android); `focus_mode` default p/ gamepad.
+- Textos das abas: `SKINS`, `POWER-UPS`, `MELHORIAS`, `MOEDAS`,
+  `SEM ANÚNCIOS`. Se em 1280px a soma estourar (Press Start 2P é monoespaçada
+  ~1px/px de fonte), reduzir `font_size` para 12 e/ou padding para 16 —
+  validar na etapa visual.
 
-Contexto: jogadores existentes têm `score_progress.json` (best_stars por
-fase) mas **não** têm `wallet.json`.
+### 3.3 Textos das seções (status, sem inventar produtos)
 
-**Decisão:** na primeira leitura em que `wallet.json` (e `.bak`) não
-existirem, `CoinWallet` semeia `levels` a partir de
-`ScoreProgressStore.load_all()`: cada fase concluída vira entrada
-`{"stars": best_stars, "coins": 0}` e `coins = 0`. A semente é gravada
-atomicamente — a criação do arquivo **é** a migração (idempotente por
-construção; uma segunda leitura encontra o arquivo e não repete).
+`shop.gd` mantém dois `const Dictionary` indexados pelo enum — **copy de
+status, não de produto** (nenhum nome de item, preço ou valor de moedas):
 
-Racional:
-
-- Os cenários do §3 valem **exatamente** para todos os jogadores: conquistas
-  anteriores ao sistema nunca pagaram moedas, logo não são "recompensas já
-  recebidas" — mas também não geram windfall retroativo que desequilibre a
-  futura economia da loja.
-- Um jogador legado que repetir uma fase antiga com **mais** estrelas
-  recebe apenas o delta (ex.: tinha 1★ → vence com 3★ ⇒ +15+20).
-- Jogadores legados continuam ganhando moedas normalmente em fases novas e
-  em melhoras de estrela.
-- Alternativa descartada: pagar retroativamente na migração (one-shot
-  imprevisível de saldo) e derivar a recompensa do `ScoreProgressStore` a
-  cada vitória (escrita em dois arquivos não atômica — risco de perder ou
-  duplicar concessão entre arquivos).
-
-### 5.4 Reset e versionamento
-
-- Botão Reset (`reset_button.gd`) zera os **três** domínios:
-  `SaveManager.reset_progress()`, `ScoreProgressStore.reset()`,
-  `CoinWallet.reset()` — progresso, estrelas e moedas ficam coerentes.
-  Como `reset` cria o `wallet.json`, a migração do §5.3 não o repete (e o
-  score store também está vazio).
-- `version` no payload permite versionamento futuro; leituras aceitam
-  campos ausentes via defaults (`data.get(...)`), como os stores atuais.
-- Atualização de versão do app: os arquivos em `user://` sobrevivem
-  (mecanismo da engine já usado por save/settings/score).
-
----
-
-## 6. Interface da carteira
-
-### 6.1 Componente e posicionamento
-
-`WalletControl.tscn` — visual integrado à identidade existente:
-
-- Raiz HBoxContainer com âncora **top-center** (`anchors_preset = 5`),
-  `offset_top = 25` (mesma linha vertical dos botões de topo), sem
-  interação (`mouse_filter = IGNORE`).
-- Ícone: `TextureRect` com `preload("res://assets/sprite/coin/coin.png")`,
-  tamanho fixo ~40×40 (o arquivo é 1024×1024 — redimensionar via
-  `expand_mode = EXPAND_IGNORE_SIZE` + `stretch_mode = KEEP_ASPECT_CENTERED`;
-  sem reimportar o asset).
-- Saldo: `Label` seguindo a paleta do HUD (`hud.tscn` `LabelSettings`:
-  `font_size = 25`, `Color(0.227, 0.211, 0.341)`), com sombra/contorno
-  claro para leitura sobre o `background.jpg` — mesma família visual de
-  Fase/Pontos/Munição, sem estilo novo.
-- Texto: `str(balance)` (sem separador de milhar por ora — número simples).
-
-### 6.2 Onde é instanciado
-
-| Cena | Local | Motivo |
+| Seção | `SectionTitle` | `EmptyHint` |
 |---|---|---|
-| `screens/home.tscn` | filho do `Home` (raiz), âncora top-center | exigência: saldo no topo da home; área livre entre menu central e `Settings` (top-right, x −60..−10, y 25..75) |
-| `screens/game.tscn` | `$UILayer`, **após** `LevelCompletePopup` (desenha acima do Overlay escurecido) | alvo visível do voo de moedas no popup de vitória (§6.3) e saldo durante a partida; topo-central do jogo está livre — HUD ocupa esquerda (0..320 px) e Pause a direita (escala 0.1) |
+| Skins | `SKINS DO CANHÃO` | `Personalizações do canhão em preparação.` |
+| Power-ups | `POWER-UPS` | `Itens de fase em preparação.` |
+| Upgrades | `MELHORIAS DO CANHÃO` | `Melhorias permanentes em preparação.` |
+| Coins | `MOEDAS` | `Pacotes de moedas disponíveis em breve.` |
+| NoAds | `SEM ANÚNCIOS` | `Remoção de anúncios disponível em breve.` |
 
-Mesmo componente nas duas telas ⇒ posição canônica "topo-central"
-consistente e um único ponto de atualização visual.
+`EmptyTitle` = `EM BREVE` em todas. Se mais tarde qualquer texto precisar de
+produto real, ele sai do catálogo (§7), não deste mapa.
 
-**Decisão:** exibir a carteira também na partida. A especificação pede o
-voo "em direção à carteira localizada no topo da tela" e a atualização do
-saldo ao fim da animação — sem um nó visível na cena do jogo, a animação
-apontaria para um vazio e o saldo só atualizaria ao voltar para a home.
-Alternativa descartada: animar para um ponto virtual sem carteira (feedback
-fraco) ou criar uma segunda cena de carteira (proibido pelo escopo).
+### 3.4 Hierarquia e layout (resumo visual)
 
-### 6.3 Atualização do saldo
-
-- Home: `_ready()` → `refresh()` (cena nova a cada retorno; sem signals
-  globais).
-- Partida: `refresh()` em `ready` + `refresh()` + `play_balance_pop()`
-  quando o voo termina (`CoinFlight.arrived`). Intermupções (ocultar popup,
-  trocar de cena) caem no caminho de `refresh()` — o dado persistido já
-  está correto desde a vitória.
-
----
-
-## 7. Animação de recebimento
-
-### 7.1 Fluxo (etapa a etapa)
-
-1. Vitória → `claim_victory` persiste → `show_result(result, record, granted)`.
-2. Popup abre e roda a animação de estrelas existente (0,6 s/estrela).
-3. Ao fim das estrelas, `star_animation_finished` é emitido;
-   `game.gd` espera um atraso de graça (~0,25 s) e chama
-   `coin_flight.play(granted, victory_popup.panel.get_global_rect(),
-   wallet.get_global_rect())`.
-4. `CoinFlight` solta a leva de moedas do pool em direção à carteira
-   (topo-central) com defasagem (stagger ~0,06 s), arco suave, pop de
-   escala na saída e fade na chegada — duração total ~0,8–1,2 s.
-5. `arrived` → `wallet.refresh()` + `play_balance_pop()`.
-
-### 7.2 Representação de múltiplas moedas
-
-- **Pool fixo de 8 sprites** criados no `_ready` (escondidos), reutilizados
-  a cada voo — nunca centenas de nós, zero `add_child` no momento da
-  vitória (padrão de performance Android, como `BulletTrail.prewarm`).
-- A quantidade visual é **independente** do valor numérico (ex.: 6–8 moedas
-  para qualquer `grant ≥ 1`), conforme a especificação — prioriza fluidez.
-- Todos os nós com `mouse_filter = MOUSE_FILTER_IGNORE`: o voo **nunca**
-  bloqueia os botões Home/Retry/Next do popup (o Overlay ColorRect já é o
-  que bloqueia o fundo; nada muda nele).
-- `PROCESS_MODE_ALWAYS` alinhado ao popup; tween vinculado ao nó do voo
-  (morre com a cena, sem recursos órfãos — padrão `impact_text.gd`).
-
-### 7.3 Casos de borda
-
-- **`granted == 0`** (rejogabilidade sem conquista inédita): `show_result`
-  recebe 0 → `game.gd` nem agenda o voo; popup abre normalmente com a
-  animação de estrelas de sempre. Zero partículas, zero ruído visual.
-- **Derrota/pause**: nenhum código de moedas nos respectivos `show_*`.
-- **Sandbox**: retorna antes da concessão — sem voo.
-- **Interrupção** (Next/Retry/Home durante o voo): o popup já mata
-  animações em `NOTIFICATION_VISIBILITY_CHANGED`; o voo segue o mesmo
-  padrão (kill + `wallet.refresh()`), e qualquer troca de cena reconstrói
-  a carteira lendo o saldo persistido.
-- **Pausa durante o voo**: com `PROCESS_MODE_ALWAYS` a animação completa;
-  não há interação bloqueada.
-- **Android**: 8 TextureRects + tweens da engine, sem alocação por frame;
-  textura única compartilhada. Sem partículas GPU, sem `process` por nó.
-
----
-
-## 8. Arquivos envolvidos
-
-### 8.1 Arquivos existentes a modificar
-
-| Arquivo | Alteração | Motivo |
-|---|---|---|
-| `screens/game.gd` | preload de `CoinWallet`; chamar `claim_victory` em `_on_target_hit`; repassar `granted` ao popup; conectar `star_animation_finished` → voo; `arrived`/interrupção → `wallet.refresh()` | único ponto de vitória; orquestração da cena (padrão compositor) |
-| `screens/game.tscn` | instanciar `WalletControl` e `CoinFlight` no `UILayer` (após `LevelCompletePopup`) | carteira visível no topo + alvo da animação |
-| `screens/home.tscn` | instanciar `WalletControl` (top-center) | exibição do saldo na home (§5 do escopo) |
-| `components/ui/game-popup/game_popup.gd` | `show_result(..., coins_granted := 0)` (default = compatível com `game_popup_test` e probes `_probe_popup_*`); sinal `star_animation_finished` no fim do tween de estrelas | gatilho do voo sem acoplar popup à carteira; `GamePopup.tscn` **não** muda |
-| `components/ui/buttons/reset-button/reset_button.gd` | adicionar `CoinWalletScript.reset()` | manter os 3 domínios de progresso coerentes no reset |
-
-### 8.2 Arquivos novos a criar
-
-| Arquivo | Conteúdo | Motivo |
-|---|---|---|
-| `components/systems/wallet/coin_wallet.gd` (+ `.uid` gerado pelo editor) | serviço estático: regras + saldo + histórico + migração + `spend()` | dono único de moedas (§4.1) |
-| `components/systems/wallet/tests/coin_wallet_test.gd` | teste unitário `SceneTree` | regras, idempotência, migração, invariante, reset (§10.1) |
-| `components/ui/wallet/wallet_control.gd` + `WalletControl.tscn` | componente visual do saldo (ícone + label) | reutilizado em home e partida |
-| `components/ui/wallet/coin_flight.gd` + `CoinFlight.tscn` | overlay com pool de moedas + tweens | animação de recebimento (§7) |
-| `tests/probes/_probe_coin_flight.gd` | probe headless da animação | validar voo, interrupção e `granted == 0` (§10.2) |
-
-### 8.3 Arquivos **não** tocados (confirmado)
-
-`save_manager.gd`, `score_progress_store.gd`, `score_tracker.gd`,
-`score_profile.gd`, `settings/*`, `project.godot` (sem autoload novo),
-`export_presets.cfg`, `default_bus_layout.tres`, geradores/física/HUD,
-`GamePopup.tscn`, `hud.tscn`, assets (`coin.png` já existe), demais
-botões/telas.
-
----
-
-## 9. Plano de implementação
-
-| # | Etapa | Depende de | Entregável |
-|---|---|---|---|
-| 1 | **[feito] Domínio e persistência**: `coin_wallet.gd` (regras, saldo, `claim_victory`, `spend`, `reset`, migração, escrita atômica) + `coin_wallet_test.gd` | — | teste unitário PASS; nenhum arquivo de jogo alterado |
-| 2 | **[feito] Integração da vitória**: `game.gd` chama `claim_victory`; `game_popup.gd` ganha `coins_granted` + sinal `star_animation_finished` | 1 | vitória persiste moedas; popups/probes antigos inalterados (parâmetro default) |
-| 3 | **[feito] Componente da carteira**: `WalletControl.tscn/.gd` | 1 | cena renderiza ícone+saldo e `refresh()` funciona |
-| 4 | **[feito] Instanciação**: `home.tscn` e `game.tscn` | 3 | saldo visível no topo das duas telas; layout sem colisão com Settings/HUD/Pause |
-| 5 | **[feito] Voo das moedas**: `CoinFlight.tscn/.gd` + `_probe_coin_flight.gd` | 3 | probe PASS: pool, chegada, interrupção, `granted == 0` sem sprites |
-| 6 | **[feito] Orquestração**: `game.gd` (sinal → voo → `refresh`/pop) e `reset_button.gd` | 2, 4, 5 | fluxo completo vitória → animação → saldo atualizado; reset zera tudo |
-| 7 | **[feito] Validação final** (§10 completa) | 1–6 | checklist de conclusão (§11) |
-| 8 | **[feito] §8.1**: `level_select_test.gd` backup/restore do wallet.json | 1, 7 | vitória artificial não altera o save real |
-| 9 | **[feito] §8.2**: `_probe_victory_coins.gd` (E2E vitória → voo → saldo) | 2–6 | cadeia completa validada |
-
-Cada etapa é commitável e não quebra o fluxo anterior (a Etapa 1, por
-exemplo, não altera comportamento visível).
-
----
-
-## 10. Testes e validações
-
-### 10.1 Unitário — `components/systems/wallet/tests/coin_wallet_test.gd`
-
-Padrão `score_progress_store_test.gd` (`extends SceneTree`, PATH
-temporário com limpeza de `.tmp`/`.bak`, saída `COIN_WALLET_TEST: PASS`,
-`quit(failures)`):
-
-1. Primeira conclusão: 0★→5, 1★→15, 2★→30, 3★→50 (tabela §3.1).
-2. Incremental: 1★→2★ paga 15; 2★→3★ paga 20; 1★→3★ paga 35.
-3. Rejogabilidade: 3★→1★ paga 0; 1★→0★ paga 0; repetir a mesma vitória
-   duas vezes paga 0 na segunda (idempotência).
-4. Monotonicidade do histórico: `stars_claimed` nunca regride.
-5. Invariante `coins == Σ levels[*].coins` após sequência mista de
-   concessões.
-6. Falha de escrita (path inválido) → retorna 0 e saldo intacto.
-7. Migração: `score_progress.json` pré-existente sem `wallet.json` →
-   semeia `stars` com `best_stars`, `coins = 0`; segunda chamada não repete.
-8. `spend()`: saldo suficiente debita; insuficiente/`amount <= 0` retorna
-   false sem alterar.
-9. `reset()` zera saldo e histórico.
-10. Arquivo corrompido/ausente → defaults sem erro fatal.
-
-### 10.2 Probes
-
-- `tests/probes/_probe_coin_flight.gd`: abre popup de vitória com
-  `granted > 0`, espera `star_animation_finished`, valida que os sprites do
-  pool saem e chegam à carteira, que `wallet.refresh()` reflete o saldo, que
-  ocultar o popup mata o voo, e que `granted == 0` não toca no pool.
-- Regressão dos probes de popup existentes (assinatura com default):
-  `_probe_star_anim.gd`, `_probe_popup_spacing.gd`, `_probe_popup_layout.gd`,
-  `components/ui/game-popup/tests/game_popup_test.gd`.
-
-### 10.3 Integração manual (campanha)
-
-1. Fase 1, primeira vitória com 1★ → saldo 15 na partida e na home.
-2. Repetir a mesma fase com 2★ → +15 (saldo 30); com 0★ → +0 (sem voo).
-3. Derrota → nenhuma alteração de saldo.
-4. Vitória sandbox → saldo inalterado.
-5. Fechar o jogo após a vitória (mesmo no meio do voo) → saldo correto ao
-   reabrir; repetir após reiniciar o dispositivo.
-6. Simular upgrade: copiar `save.json` + `score_progress.json` de uma
-   instalação "antiga" (sem `wallet.json`) → saldo 0 e históricos
-   semeados; progredir normalmente.
-7. Botão Reset → fase 1, estrelas zeradas, moedas zeradas.
-8. Replay de fase antiga pelo mapa de fases → paga só delta inédito.
-9. Interromper o voo com Next/Retry/Home → sem erro, saldo consistente.
-10. Layout: home e partida sem sobreposição (Settings/HUD/Pause/menu),
-    toques no popup e no jogo intactos durante o voo.
-
-### 10.4 Comandos de validação (AGENTS §7)
-
-```powershell
-# 1. Import limpo
-& "C:\Users\zidan\Documents\Godot\godot.exe" --headless --path "." --editor --quit
-
-# 2. Checagem dos scripts alterados/novos
-cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check-only --script res://components/systems/wallet/coin_wallet.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
-# (repetir para wallet_control.gd, coin_flight.gd, game_popup.gd, game.gd, reset_button.gd)
-
-# 3. Teste unitário da carteira
-cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . -s res://components/systems/wallet/tests/coin_wallet_test.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
-
-# 4. Smoke das cenas
-& "C:\Users\zidan\Documents\Godot\godot.exe" --headless --path "." res://screens/home.tscn --quit-after 300
-& "C:\Users\zidan\Documents\Godot\godot.exe" --headless --path "." res://screens/game.tscn --quit-after 300
-
-# 5. Regressão dos domínios tocados indiretamente
-#    (score_progress_store_test, save_manager_test, game_popup_test,
-#     _probe_star_anim, _probe_popup_spacing, _probe_popup_layout, _probe_coin_flight)
+```
+[ VOLTAR ]              LOJA                    (pílula: 🪙 saldo)
+            SKINS | POWER-UPS | MELHORIAS | MOEDAS | SEM ANÚNCIOS
+        ┌────────────────── painel neon (moldura dupla) ──────────────────┐
+        │                     SKINS DO CANHÃO                             │
+        │                          EM BREVE                               │
+        │          Personalizações do canhão em preparação.               │
+        └─────────────────────────────────────────────────────────────────┘
 ```
 
-Regressão procedural **não se aplica** (gerador/física intocados).
+- Hierarquia: Título (40) > seção ativa (ciano) > conteúdo > hints.
+- Adaptativo: tudo por anchors/containers (nenhum pixel fixo de tela);
+  abas centralizadas sobrevivem a `aspect=expand`; painel central com offsets
+  simétricos. Validar em 1280×720 e proporção 20:9.
 
 ---
 
-## 11. Critérios de conclusão
+## 4. Componentes e responsabilidades
 
-- [x] `CoinWallet` é o único ponto de leitura/escrita de moedas; nenhuma
-      tela manipula saldo diretamente.
-- [x] Concessão exata conforme a tabela (5/10/15/20, máx. 50/fase),
-      apenas conquistas inéditas, base única, idempotente (testes 1–5 ✓).
-- [x] Saldo e histórico gravados atomicamente em `user://wallet.json`;
-      invariante `coins == Σ levels[*].coins` verificada em teste.
-- [x] Migração de saves antigos funcionando (seed de `score_progress`,
-      sem windfall, idempotente) e reset zerando os 3 domínios.
-- [x] Carteira (ícone `coin.png` + saldo) no topo da home, integrada ao
-      layout, sem colisão e sem roubar toques.
-- [x] Vitória anima o voo das moedas até a carteira e atualiza o saldo ao
-      fim; `granted == 0` não anima; derrota/sandbox não concedem.
-- [x] Animação não bloqueia nenhum botão do popup; interrupções sem erro e
-      com saldo consistente; pool fixo (≤ 8 sprites) — sem allocation no
-      momento da vitória.
-- [x] Nenhum arquivo fora do §8.1/§8.2 alterado; nenhum asset/autoload novo.
-- [x] Todas as validações do §10 executadas com PASS (os regressos
-      pré-existentes conhecidos — `grid_generator_test`, `builder_test`,
-      `material_rules_test` — confirmados como pré-existentes, não
-      regressão deste trabalho).
+### 4.1 Novos (esta etapa)
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `screens/shop.tscn` + `screens/shop.gd` | Tela: monta layout, gerencia `ButtonGroup` das abas, troca `SectionTitle`/`EmptyHint`, consome e zera `static requested_section`, conecta back e a pílula. Sem lógica de compra |
+| `components/ui/buttons/shop-button/ShopButton.tscn` + `shop_button.gd` | Raiz `TextureButton` com `assets/sprite/store/inactive_store.png`/`active_store.png`, `ignore_texture_size=true`, `stretch_mode=5`, `custom_minimum_size` na linha do menu (ver §5.1); script = cópia do padrão `levels_button.gd` apontando para `SHOP_SCENE` |
+| `screens/home.gd` (novo) | Só wiring: `@onready var wallet := $Wallet`; `wallet.shop_pressed.connect(_on_wallet_shop_pressed)` → define seção **Moedas** e troca de cena. Não toca em mais nada da home |
+
+### 4.2 Modificados (esta etapa)
+
+| Arquivo | Mudança | Risco |
+|---|---|---|
+| `screens/home.tscn` | + ext_resource `ShopButton.tscn`; + nó `Shop` no `VBox` (após `Levels`); + ext_resource/script `home.gd` no root; ajustar `focus_neighbor_*` do anel Play→Levels→Shop→Settings | Baixo — aditivo; VBox já é o local dos botões de menu |
+| `components/ui/wallet/wallet_control.gd` | + `signal shop_pressed`; `Row` com `mouse_filter=0` (de 2); handler que emite o sinal; atualizar comentário do docstring ("loja futura" → "loja: shop_pressed") | Baixo — sem mudança de layout/API existente; `add_pressed` intacto |
+| `components/ui/wallet/WalletControl.tscn` | `Row.mouse_filter = 0` (linha única) | Baixo — só esse nó muda |
+| `screens/game.gd` | + `wallet.shop_pressed.connect(_on_wallet_shop_pressed)`; handler: `get_tree().paused=false` + `change_scene_to_file(SHOP_SCENE)` | Baixo — pílula do jogo só é visível durante a recompensa; nada de estado sobrevive à troca de cena |
+| `AGENTS.md` | Após implementar: registrar loja na estrutura, fluxo e §5.9 (pílula) | Documental |
+
+### 4.3 Reutilizados como estão (nenhuma modificação)
+
+- `WalletControl`/`CoinFlight` (exibição e animação de saldo),
+  `CoinWallet` (leitura via `balance()`), `Background.tscn` (levels),
+  sprites `buttons/back/*`, fonte press-start-2p, `InterfaceSounds`
+  (`pluck`/`select_sound`), padrão `StyleBoxFlat` de painel.
+- **Não duplicar:** nenhum novo leitor de `wallet.json`, nenhum cache de
+  saldo, nenhum "saldo local" na loja — a loja só instancia a pílula e chama
+  `refresh()` (que ela mesma já faz em `_ready`).
+
+### 4.4 Componentes futuros (NÃO criar agora — fronteiras já definidas)
+
+| Componente (etapa futura) | Responsabilidade |
+|---|---|
+| `components/systems/shop/shop_catalog.gd` (static) | Definições de produtos por seção: `id, section, title, desc, price_coins | iap_product_id, asset_path`. Fonte única de dados (padrão `MaterialRules`) |
+| `components/systems/shop/shop_ownership_store.gd` (static, `user://shop_owned.json`) | Itens adquiridos + flags (ex.: `ads_removed`); padrão `ScoreProgressStore` (versão, escrita atômica, monotonicidade) |
+| `components/systems/shop/shop_purchase_backend.gd` (RefCounted base) | Fronteira de compras reais: `purchase(id)`, `restore()`, sinais `purchase_completed/failed/canceled`. Hoje: `StubPurchaseBackend`; futuro: `GooglePlayBillingBackend` (addon) |
+| `components/ui/shop/product-card/ProductCard.tscn` + `.gd` | Card reutilizável: imagem, nome, descrição, preço (moeda ou R$), estados `owned/equippable/affordable/locked`, botão de compra |
+| `components/ui/shop/` (seções) | Cada seção futura vira um `Control` filho de `Body`; a tela só troca visibilidade |
+
+---
+
+## 5. Fluxos de navegação
+
+### 5.1 Home → Loja
+
+```
+home.tscn: VBox [Play, Levels, Shop(new)]
+Shop (TextureButton) pressed
+  → InterfaceSoundManager.pluck()
+  → get_tree().change_scene_to_file("res://screens/shop.tscn")
+```
+- `shop_button.gd` é cópia literal do padrão de `levels_button.gd`
+  (`const SHOP_SCENE := "res://screens/shop.tscn"`).
+- Posição: terceiro item do `VBox` (abaixo de Levels), `custom_minimum_size`
+  `Vector2(242,100)` (mesma largura da linha do menu; o banner ~1,77:1 é
+  centralizado pelo `KEEP_ASPECT_CENTERED` — conferir o enquadramento ao
+  implementar e ajustar para `Vector2(200,100)` se o respiro ficar ruim).
+- Anel de foco (gamepad/teclado), ajustar em `home.tscn`:
+  `Play.focus_neighbor_bottom = ../Shop`... na prática manter a cadeia
+  `Play ⇄ Levels ⇄ Shop` e `Shop.focus_neighbor_bottom = ../../Settings`,
+  `Settings.focus_neighbor_top = ../../Menu/VBox/Shop`.
+
+### 5.2 Loja → Home (retorno)
+
+- Botão `Header/Back/Home` (sprite `buttons/back/*`), em `shop.gd`:
+  ```gdscript
+  func _on_back_pressed() -> void:
+      InterfaceSoundManager.pluck()
+      get_tree().change_scene_to_file(HOME_SCENE)
+  ```
+  Idêntico a `settings.gd::_on_back_pressed`.
+
+### 5.3 Pílula → Loja na seção Moedas
+
+`WalletControl` (novo sinal):
+
+```gdscript
+signal shop_pressed          # novo; add_pressed continua como está
+
+# em Row (agora mouse_filter=0): gui_input/click → emitir
+func _on_row_gui_input(event: InputEvent) -> void:
+    if event is InputEventMouseButton and event.pressed \
+            and event.button_index == MOUSE_BUTTON_LEFT:
+        shop_pressed.emit()
+```
+(Alternativa equivalente aceitável: conectar `gui_input` do `Row` em
+`_ready` do próprio `WalletControl` — escolher a que ficar mais limpa, mas o
+sinal e o dono são sempre o `WalletControl`.)
+
+Consumidores:
+
+1. **`screens/home.gd` (novo):**
+   ```gdscript
+   const ShopScript := preload("res://screens/shop.gd")
+
+   func _on_wallet_shop_pressed() -> void:
+       InterfaceSoundManager.pluck()
+       ShopScript.requested_section = ShopScript.Section.COINS
+       get_tree().change_scene_to_file(ShopScript.SHOP_SCENE)
+   ```
+2. **`screens/shop.gd` (dentro da loja):** troca direto de aba, sem troca de
+   cena:
+   ```gdscript
+   func _on_wallet_shop_pressed() -> void:
+       InterfaceSoundManager.select_sound()
+       _select_section(Section.COINS)
+   ```
+3. **`screens/game.gd` (contexto de partida, pílula visível só na
+   recompensa):**
+   ```gdscript
+   func _on_wallet_shop_pressed() -> void:
+       get_tree().paused = false
+       get_tree().change_scene_to_file(ShopScript.SHOP_SCENE)
+   ```
+   A cena do jogo é liberada por inteiro (popup, `CoinFlight`, pílula) — nenhum
+   outro teardown é necessário; o retorno da loja é a home (D8).
+
+### 5.4 Consumo do `static requested_section` (garantia da especificação)
+
+```gdscript
+# shop.gd
+const HOME_SCENE := "res://screens/home.tscn"
+const SHOP_SCENE := "res://screens/shop.tscn"
+enum Section { SKINS, POWER_UPS, UPGRADES, COINS, NO_ADS }
+static var requested_section: Section = Section.SKINS   # padrão game.gd
+
+func _ready() -> void:
+    _wire_buttons()
+    _select_section(requested_section)   # aplica o pedido
+    requested_section = Section.SKINS    # reseta — próxima abertura normal = Skins
+```
+Como cada visita é uma instância nova de cena, **toda abertura pela pílula
+cai em Moedas independentemente da seção anterior** (D3), e uma eventual
+memória futura de "última seção visitada" não conflita (só o reset importa).
+
+---
+
+## 6. Integração com o sistema de moedas
+
+- **Leitura:** só via pílula instanciada (`WalletControl` →
+  `CoinWallet.balance()`). A loja NÃO lê saldo diretamente, não guarda cópia,
+  não cria service paralelo.
+- **Exibição:** a instância na loja nasce com `reward_only=false` (default) →
+  sempre visível, `refresh()` já roda no `_ready` da pílula.
+- **Alteração de saldo:** **nada** nesta etapa. `CoinWallet.spend()` continua
+  sem chamador; `claim_victory` intocado; `wallet.json` intocado.
+- **Atualização futura de saldo na loja:** quando existir compra por moedas,
+  o fluxo será `CoinWallet.spend()` → sucesso → `wallet.refresh()` +
+  `play_balance_pop()` (API já existe). Se um dia houver sinal de saldo, o
+  lugar natural é `CoinWallet` (hoje estático sem signals — mudança futura,
+  fora do escopo).
+- **Reset:** `reset_button.gd` zera save/score/wallet como hoje. Itens
+  adquiridos futuros ficarão em `shop_owned.json`, que o Reset **não** tocará
+  (compras reais nunca são apagadas por reset de progresso) — regra a
+  documentar na etapa de compras.
+
+---
+
+## 7. Preparação para funcionalidades futuras
+
+### 7.1 Compras com moedas do jogo (skins, power-ups, melhorias)
+
+Camada de dados nova, estática, isolada em `components/systems/shop/`:
+
+- `ShopCatalog`: tabela pura de produtos (seção, id, nome, descrição,
+  `price_coins`, asset). Adicionar produto = adicionar entrada — **sem tocar
+  na tela** (a loja itera o catálogo da seção ativa).
+- `ShopOwnershipStore` (`user://shop_owned.json`): padrão idêntico a
+  `ScoreProgressStore` (versão, escrita atômica tmp→bak→rename, sanitização).
+- Fluxo de compra por moedas (futuro): valida saldo ≥ preço →
+  `CoinWallet.spend(price)` → (true) grava ownership → `wallet.refresh()` +
+  `play_balance_pop()` → card muda para estado "adquirido". **Toda validação
+  de saldo é do `CoinWallet`; a loja só orquestra.**
+- Power-ups consumíveis: o ownership store guarda inventário
+  (`{power_up_extra_shot: 2}`) — mesma store, tipos por conta; consumos no
+  gameplay futuros passam por ela.
+
+### 7.2 Compras com dinheiro real (moedas + remover anúncios)
+
+Princípio: **a UI da loja nunca fala com a loja da plataforma.**
+
+```
+screens/shop.tscn / ProductCard (UI)
+        │  (sinais: buy_requested(product_id))
+        ▼
+ShopPurchaseService (componente futuro, orquestra)
+        │                      │
+        ▼                      ▼
+CoinWallet.grant()        ShopOwnershipStore.set_owned()
+(só p/ pacotes de moedas)  (ads_removed, itens)
+        ▲
+        │
+ShopPurchaseBackend (interface/RefCounted)
+   ├── StubPurchaseBackend        ← etapa atual (não existe ainda; nenhum código de compra agora)
+   └── GooglePlayBillingBackend   ← futuro, integração Android
+```
+
+Requisitos da especificação × onde cabem:
+
+| Requisito | Ponto de extensão |
+|---|---|
+| Compra de pacotes de moedas | Catálogo marca `iap_product_id`; ao confirmar, backend → `CoinWallet.grant()` (API futura — ver §7.4) |
+| Compra única "remover anúncios" | Produto id `ads_removed` → `ShopOwnershipStore` (flag persistente; anúncios futuros consultam a store, não a UI) |
+| Validação/confirmação de transação | `ShopPurchaseBackend.purchase()` emite `purchase_completed(product_id, receipt)`; receipt validation server-side fica atrás do mesmo método |
+| Compra cancelada/malsucedida | Sinais `purchase_canceled` / `purchase_failed(reason)` → UI mostra estado de erro (o contrato de estados da §3 já prevê "indisponibilidade") |
+| Restauração de compras | `ShopPurchaseBackend.restore()` → reconcilia com `ShopOwnershipStore`; botão "Restaurar compras" na seção Moedas/NoAds |
+| Separação UI × processamento | Garantida pela fronteira `ShopPurchaseBackend` (§7.2) |
+
+**Não fazer nesta etapa:** nenhum addon de billing, nenhum mock de produto,
+nenhum botão de compra ativo.
+
+### 7.3 Anúncios
+
+Fora de escopo total por ora. Único preparo: a flag viverá em
+`ShopOwnershipStore` (`ads_removed`), nunca em `SettingsManager` (é compra,
+não preferência) e nunca em `save.json` (sobrevive a reset).
+
+### 7.4 Touch-points obrigatórios a revisar na etapa IAP (marcados aqui para não esquecer)
+
+1. **`CoinWallet.grant(amount, source)`** — hoje não existe meio de somar
+   moedas fora de `claim_victory`. Criar na etapa IAP (com fonte/audit no
+   `wallet.json`).
+2. **Invariante `coins == Σ levels[*].coins`** — quebraria com moedas de IAP.
+   A etapa IAP precisa evoluir o schema (`external_grants` somado ao total)
+   + migração `WALLET_VERSION 1→2`. **Não resolver agora.**
+3. **`reset_button.gd`** — passar a NÃO zerar (ou restaurar após zerar) a
+   store de compras.
+4. **`WalletControl` "+" (`add_pressed`)** — pode ser religado como atalho
+   para a seção Moedas; decisão de UX futura.
+
+---
+
+## 8. Organização de arquivos
+
+### 8.1 Criar (esta etapa)
+
+```
+screens/shop.tscn                                  ← tela da loja
+screens/shop.gd                                    ← lógica da tela (enum, abas, static requested_section)
+screens/home.gd                                    ← wiring do wallet na home (arquivo novo, home hoje não tem script)
+components/ui/buttons/shop-button/ShopButton.tscn  ← botão da home (padrão TextureButton)
+components/ui/buttons/shop-button/shop_button.gd
+components/ui/buttons/shop-button/shop_button.gd.uid   (gerado pelo editor)
+tests/probes/_probe_shop_nav.gd                    ← probe temporário de navegação (convenção tests/probes/)
+```
+
+### 8.2 Modificar (esta etapa)
+
+```
+screens/home.tscn                        ← + ShopButton no VBox, + home.gd, foco do anel
+components/ui/wallet/wallet_control.gd   ← + signal shop_pressed, handler, docstring
+components/ui/wallet/WalletControl.tscn  ← Row mouse_filter 2 → 0
+screens/game.gd                          ← + conexão shop_pressed (teardown mínimo)
+AGENTS.md                                ← documentar a loja após implementação (pós-etapa)
+```
+
+### 8.3 Criar (etapas futuras — referência, não agora)
+
+```
+components/systems/shop/shop_catalog.gd
+components/systems/shop/shop_ownership_store.gd
+components/systems/shop/shop_purchase_backend.gd   (+ stub + google_play_billing)
+components/ui/shop/product-card/ProductCard.tscn|.gd
+user://shop_owned.json   (gerado em runtime)
+```
+
+### 8.4 Explicitamente fora de escopo
+
+`project.godot` (sem novos autoloads), `export_presets.cfg`,
+`default_bus_layout.tres`, `CoinWallet`/`wallet.json`, `SaveManager`,
+`SettingsManager`, `ScoreProgressStore`, qualquer cena de gameplay.
+
+---
+
+## 9. Etapas de implementação (ordem executável)
+
+1. [feito] **Importar os sprites da loja:** rodar o editor uma vez em headless para
+   gerar `assets/sprite/store/*.png.import`:
+   `cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
+   conferir `$LASTEXITCODE` (comando do AGENTS §2).
+2. **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
+   copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,
+   `pluck()`).
+3. **Esqueleto da tela** `screens/shop.tscn` + `shop.gd`: Background, Dim,
+   Header (Back + "VOLTAR" + Title "LOJA"), pílula `WalletControl` instanciada
+   (sem overrides), `_on_back_pressed` → home.
+4. **Abas + seções:** `Tabs` com os 5 botões `toggle_mode` + `ButtonGroup`,
+   estilos `StyleBoxFlat` (§3.2), `_select_section()` aplicando
+   `SectionTitle`/`EmptyHint` do mapa de copy (§3.3).
+5. **Painel de conteúdo:** `Content` com moldura dupla + `EmptyState`.
+6. **`static requested_section`** consumido/resetado em `_ready` (§5.4).
+7. **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
+   emissão (§5.3); atualizar docstring.
+8. **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
+   ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
+9. **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
+   (§5.3, item 3).
+10. **Probe de navegação** `tests/probes/_probe_shop_nav.gd` (padrão de
+    `screens/tests/sandbox_nav_probe.gd`): home → loja (seção Skins) → home;
+    home → pílula → loja (seção Moedas) → home; loja → pílula → troca para
+    Moedas sem trocar de cena.
+11. **Validações (AGENTS §7):**
+    - `--headless --editor --quit` limpo (import dos novos sprites);
+    - `--check-only --script` em `shop.gd`, `home.gd`, `shop_button.gd`,
+      `wallet_control.gd`, `game.gd`;
+    - smoke headless da home e da loja (`--quit-after 300`);
+    - regressão do domínio de moedas: `coin_wallet_test`,
+      `_probe_wallet_layout`, `_probe_wallet_reward` (nada deve mudar);
+    - verificação visual janelada: `_probe_wallet_screenshot` + inspeção da
+      loja (1280×720 e proporção 20:9).
+12. **Pós-implementação:** atualizar `AGENTS.md` (estrutura, fluxo de
+    navegação, §5.9 p/ pílula) — como manda o §8.12 do próprio AGENTS.
+
+---
+
+## 10. Critérios de aceitação (etapa atual)
+
+1. `screens/shop.tscn` abre a partir do novo botão da home e do retorno
+   `VOLTAR` leva à home, com `InterfaceSoundManager.pluck()` em ambos.
+2. As 5 seções existem como abas, com exatamente uma ativa por vez
+   (ButtonGroup), troca imediata de `SectionTitle` + `EmptyHint`, e estilo
+   ativo/inativo coerente com a paleta neon (sem "tela vazia de protótipo":
+   título, moldura dupla, pílula e copy de status presentes).
+3. A pílula de saldo aparece na loja, com saldo atual correto (lido do
+   `CoinWallet`), sem alteração de comportamento em `home.tscn`/`game.tscn`
+   além do novo sinal.
+4. Clicar na pílula **na home** abre a loja já na seção **Moedas** —
+   independentemente da última seção visitada (provado pelo probe).
+5. Clicar na pílula **dentro da loja** alterna para **Moedas** sem trocar de
+   cena.
+6. Clicar na pílula **na partida** (durante a recompensa) abre a loja sem
+   deixar o jogo pausado nem causar erro de cena liberada.
+7. Abrir pelo botão da home cai em **Skins** (seção padrão) sempre.
+8. Nenhum produto, preço, nome de item ou valor de moedas fictício aparece em
+   código ou UI (só copy de status "em preparação/EM BREVE").
+9. `wallet.json`, `save.json`, `settings.json`, `score_progress.json` com
+   bytes idênticos antes/depois de navegar pela loja (probe/não-leitura).
+10. `CoinWallet` sem nenhuma alteração; `spend()` continua sem chamador; não
+    existe segundo leitor/escritor de saldo.
+11. Validações do §9.11 executadas sem erros novos (probes de moedas
+    inalterados).
+12. Layout funciona em 1280×720 e em proporção 20:9 (abas não estouram,
+    alvos de toque ≥ 48px, nada encosta na pílula/`VOLTAR`).
+13. Nenhum arquivo fora do escopo §8.2 foi modificado.
