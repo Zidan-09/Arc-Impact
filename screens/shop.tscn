@@ -1,0 +1,318 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="PackedScene" path="res://components/environment/background/levels/Background.tscn" id="1_bg"]
+[ext_resource type="Script" path="res://screens/shop.gd" id="2_script"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="3_back"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="4_back_active"]
+[ext_resource type="FontFile" path="res://assets/font/press-start-2p/press_start_2p_regular.ttf" id="5_font"]
+[ext_resource type="PackedScene" path="res://components/ui/wallet/WalletControl.tscn" id="6_wallet"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_content"]
+bg_color = Color(0.07, 0.03, 0.13, 0.97)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.48, 0.25, 0.84, 1)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+shadow_color = Color(0.45, 0.18, 0.85, 0.35)
+shadow_size = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_frame"]
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.65, 0.36, 0.96, 1)
+corner_radius_top_left = 15
+corner_radius_top_right = 15
+corner_radius_bottom_right = 15
+corner_radius_bottom_left = 15
+
+[sub_resource type="StyleBoxFlat" id="tab_idle"]
+content_margin_left = 16.0
+content_margin_top = 14.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.08, 0.05, 0.13, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.48, 0.25, 0.84, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="tab_active"]
+content_margin_left = 16.0
+content_margin_top = 14.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.16, 0.08, 0.26, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.133, 0.827, 0.933, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0.133, 0.827, 0.933, 0.3)
+shadow_size = 10
+
+[sub_resource type="ButtonGroup" id="SectionGroup"]
+
+[node name="ShopScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_script")
+
+[node name="Background" parent="." instance=ExtResource("1_bg")]
+layout_mode = 1
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.02, 0.1, 0.45)
+mouse_filter = 2
+
+[node name="Header" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 100.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Back" type="HBoxContainer" parent="Header"]
+layout_mode = 1
+anchors_preset = 0
+offset_left = 20.0
+offset_top = 36.0
+offset_right = 240.0
+offset_bottom = 84.0
+theme_override_constants/separation = 12
+mouse_filter = 2
+
+[node name="Home" type="TextureButton" parent="Header/Back"]
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+texture_normal = ExtResource("3_back")
+texture_pressed = ExtResource("4_back_active")
+ignore_texture_size = true
+stretch_mode = 5
+tooltip_text = "Voltar para a home"
+
+[node name="BackLabel" type="Label" parent="Header/Back"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 0.95)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 12
+text = "VOLTAR"
+vertical_alignment = 1
+
+[node name="Title" type="Label" parent="Header"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 30.0
+offset_bottom = 82.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.133, 0.827, 0.933, 1)
+theme_override_colors/font_shadow_color = Color(0.851, 0.275, 0.937, 0.9)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 0
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 40
+text = "LOJA"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Wallet" parent="." instance=ExtResource("6_wallet")]
+
+[node name="Tabs" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 112.0
+offset_bottom = 176.0
+grow_horizontal = 2
+theme_override_constants/separation = 12
+alignment = 1
+mouse_filter = 2
+
+[node name="Skins" type="Button" parent="Tabs"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("tab_idle")
+theme_override_styles/hover = SubResource("tab_idle")
+theme_override_styles/pressed = SubResource("tab_active")
+toggle_mode = true
+button_pressed = true
+group = SubResource("SectionGroup")
+text = "SKINS"
+
+[node name="PowerUps" type="Button" parent="Tabs"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("tab_idle")
+theme_override_styles/hover = SubResource("tab_idle")
+theme_override_styles/pressed = SubResource("tab_active")
+toggle_mode = true
+group = SubResource("SectionGroup")
+text = "POWER-UPS"
+
+[node name="Upgrades" type="Button" parent="Tabs"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("tab_idle")
+theme_override_styles/hover = SubResource("tab_idle")
+theme_override_styles/pressed = SubResource("tab_active")
+toggle_mode = true
+group = SubResource("SectionGroup")
+text = "MELHORIAS"
+
+[node name="Coins" type="Button" parent="Tabs"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("tab_idle")
+theme_override_styles/hover = SubResource("tab_idle")
+theme_override_styles/pressed = SubResource("tab_active")
+toggle_mode = true
+group = SubResource("SectionGroup")
+text = "MOEDAS"
+
+[node name="NoAds" type="Button" parent="Tabs"]
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("tab_idle")
+theme_override_styles/hover = SubResource("tab_idle")
+theme_override_styles/pressed = SubResource("tab_active")
+toggle_mode = true
+group = SubResource("SectionGroup")
+text = "SEM ANÚNCIOS"
+
+[node name="Content" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -520.0
+offset_top = -170.0
+offset_right = 520.0
+offset_bottom = 270.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_content")
+
+[node name="Frame" type="Panel" parent="Content"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_frame")
+
+[node name="Margin" type="MarginContainer" parent="Content"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 36
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 44
+
+[node name="Body" type="VBoxContainer" parent="Content/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="SectionTitle" type="Label" parent="Content/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.133, 0.827, 0.933, 1)
+theme_override_colors/font_outline_color = Color(0.36, 0.1, 0.55, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 20
+text = "SKINS DO CANHÃO"
+horizontal_alignment = 1
+
+[node name="EmptyState" type="VBoxContainer" parent="Content/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="EmptyTitle" type="Label" parent="Content/Margin/Body/EmptyState"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_colors/font_outline_color = Color(0.36, 0.1, 0.55, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 24
+text = "EM BREVE"
+horizontal_alignment = 1
+
+[node name="EmptyHint" type="Label" parent="Content/Margin/Body/EmptyState"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.9, 1, 0.75)
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 14
+text = "Personalizações do canhão em preparação."
+horizontal_alignment = 1

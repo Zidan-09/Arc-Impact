@@ -597,14 +597,14 @@ user://shop_owned.json   (gerado em runtime)
 2. [feito] **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
    copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,
    `pluck()`).
-3. **Esqueleto da tela** `screens/shop.tscn` + `shop.gd`: Background, Dim,
+3. [feito] **Esqueleto da tela** `screens/shop.tscn` + `shop.gd`: Background, Dim,
    Header (Back + "VOLTAR" + Title "LOJA"), pílula `WalletControl` instanciada
    (sem overrides), `_on_back_pressed` → home.
-4. **Abas + seções:** `Tabs` com os 5 botões `toggle_mode` + `ButtonGroup`,
+4. [feito] **Abas + seções:** `Tabs` com os 5 botões `toggle_mode` + `ButtonGroup`,
    estilos `StyleBoxFlat` (§3.2), `_select_section()` aplicando
    `SectionTitle`/`EmptyHint` do mapa de copy (§3.3).
-5. **Painel de conteúdo:** `Content` com moldura dupla + `EmptyState`.
-6. **`static requested_section`** consumido/resetado em `_ready` (§5.4).
+5. [feito] **Painel de conteúdo:** `Content` com moldura dupla + `EmptyState`.
+6. [feito] **`static requested_section`** consumido/resetado em `_ready` (§5.4).
 7. **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
    emissão (§5.3); atualizar docstring.
 8. **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
