@@ -76,7 +76,7 @@ screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
 components/         Domínios reutilizáveis em 5 categorias por responsabilidade: gameplay/ environment/ audio/ systems/ ui/ (botões em ui/buttons/)
 components/*/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som, moedas)
 components/systems/wallet/ CoinWallet — regras + saldo de moedas (user://wallet.json), estático
-components/ui/wallet/ WalletControl (saldo no topo) + CoinFlight (voo de moedas no popup de vitória)
+components/ui/wallet/ WalletControl (cápsula de saldo: contexto MENU x REWARD) + CoinFlight (voo de moedas no popup de vitória)
 addons/arc_share/    Plugin Android v2 "ArcShare" (export_plugin.gd + AAR em bin/ + fonte Gradle em android_library/)
 android/             Build template do Godot (gitignored — precisa estar instalado antes do export Android)
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
@@ -227,7 +227,8 @@ Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wall
 - Tabela: `BASE_COINS=5` (1ª conclusão) + `STAR_COINS = [10, 15, 20]` por estrela nova → máx. **50/fase**. Idempotente: repetir a mesma vitória devolve 0. `stars == -1` (sem estrelas) faz clamp p/ 0 → só a base.
 - Persistência e regras **só** em `CoinWallet` (estático, `user://wallet.json`): saldo + histórico na mesma escrita atômica; falha de escrita ⇒ rollback lógico ⇒ devolve 0 (re-tentado na próxima vitória, nunca duplica). UI nunca altera saldo — apenas lê `balance()`.
 - **Migração**: 1ª leitura sem `wallet.json` semeia `levels` a partir de `score_progress.json` (`stars = best_stars`, `coins = 0`) — sem windfall retroativo, idempotente.
-- UI: `WalletControl` (top-center) instanciado em `home.tscn` e `game.tscn`; `CoinFlight` (pool fixo de 8 sprites, `PROCESS_MODE_ALWAYS`, `MOUSE_FILTER_IGNORE`) voa do popup p/ carteira quando `star_animation_finished` dispara. **O saldo só é atualizado na chegada** (`arrived` → `refresh()` + pop) — a concessão em si já foi persistida antes do voo.
+- UI: `WalletControl` = **cápsula (pill)** branca com contorno escuro, ícone + saldo, no **canto superior-direito** (margem −76 px da direita p/ não colidir com pause/settings em y 25..75; topo em 24) — mesma cena em `home.tscn` e `game.tscn`. `CoinFlight` (pool fixo de 8 sprites, `PROCESS_MODE_ALWAYS`, `MOUSE_FILTER_IGNORE`) voa do popup p/ a cápsula quando `star_animation_finished` dispara.
+- **Visibilidade por contexto centralizada no `WalletControl`** (`@export reward_only`): menu (home) = sempre visível; partida (`game.tscn` seta `reward_only = true`) = nasce **oculta** e só aparece na concessão. `game.gd` pluga 3 chamadas no fluxo da vitória: `play_reward_granted(granted)` (mostra + contagem até o novo total, só se `granted > 0`), `complete_reward()` em `CoinFlight.arrived` (refresh + pop + saída automática após `hide_delay`) e `cancel_reward()` em `popup_hidden` (interrupção esconde na hora). Nenhum `visible` espalhado. Botão "+": nó existe mas oculto (`show_add_button = false`, sinal `add_pressed` pronto p/ loja futura).
 - `spend(amount)` existe p/ loja futura (nenhum chamador hoje); `CoinWallet.reset()` é chamado pelo botão Reset.
 
 ## 6. Convenções de desenvolvimento
@@ -256,7 +257,7 @@ Antes de concluir qualquer tarefa:
 2. `--check-only --script` nos arquivos alterados.
 3. Smoke headless da cena tocada (`--quit-after 300`).
 4. Se mexeu em geração/física/save: rodar probes do domínio (`grid_generator_test`, `builder_test`, `winnability_probe`, `material_rules_test`, `ammo_balance_test`, `save_manager_test`, probes de `bullet/tests/*`).
-5. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais).
+5. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais), `_probe_wallet_layout`, `_probe_wallet_reward` (estados da cápsula); p/ verificação visual, `_probe_wallet_screenshot` **janelado** (captura home/gameplay/recompensa em PNG no temp).
 6. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
 7. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
 
