@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3]
 
-[ext_resource type="Texture2D" uid="uid://dg32281xmo23g" path="res://assets/sprite/store/inactive_store.png" id="1_inactive"]
-[ext_resource type="Texture2D" uid="uid://dd7jomvq3noay" path="res://assets/sprite/store/active_store.png" id="2_active"]
+[ext_resource type="Texture2D" uid="uid://c5skugb37rdmd" path="res://assets/sprite/buttons/store/inactive_store.png" id="1_inactive"]
+[ext_resource type="Texture2D" uid="uid://b5iai3ohdidfb" path="res://assets/sprite/buttons/store/active_store.png" id="2_active"]
 [ext_resource type="Script" uid="uid://ciumu07glqhmj" path="res://components/ui/buttons/shop-button/shop_button.gd" id="3_script"]
 
 [node name="Shop" type="TextureButton"]

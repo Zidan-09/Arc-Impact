@@ -8,7 +8,7 @@
 |---|---|
 | Nome | Arc Impact (`config/name="Arc Impact"`) |
 | Gênero | Puzzle physics 2D casual — canhão neon, ricochete, alvo lateral |
-| Engine | Godot 4.7 (Mobile renderer, `renderer/rendering_method="mobile"`) |
+| Engine | Godot 4.8 (Mobile renderer, `renderer/rendering_method="mobile"`) |
 | Linguagem | GDScript (tipagem estática onde há `class_name`) |
 | Cena principal | `res://screens/intro.tscn` (`uid://0qog4exrubh7`) → vai para `home.tscn` ao fim da animação |
 | Viewport | 1280×720, `stretch=canvas_items`, `aspect=expand` |
@@ -21,51 +21,55 @@ Docs de design (leitura sob demanda, não re-ler sempre): `docs/GDD.md`, `docs/P
 
 ## 2. Ambiente e ferramentas (NÃO PESQUISAR — usar direto)
 
-Windows. Godot em `C:\Users\zidan\Documents\Godot\`.
+Windows. Godot **4.8 stable (Steam)** em `C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\`.
 
 | Executável | Uso |
 |---|---|
-| `C:\Users\zidan\Documents\Godot\godot.exe` | Abrir editor visualmente |
-| `C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe` | TODA automação: validação, headless, testes, export |
+| `C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe` | Editor visual + TODA automação: validação, headless, testes, export |
 
 Regras:
 
 - Nunca rodar `where godot`, `Get-Command`, nem busca recursiva no disco.
-- Nunca confundir os dois executáveis.
-- Se falhar, investigar o erro — não assumir que o caminho mudou.
+- Se falhar, investigar o erro — não assumir que o caminho mudou. (Em 22/12/2026 a Godot antiga em `Documents\Godot` foi removida e instalada a 4.8 via Steam; se o projeto falhar com "caminho não encontrado", procurar em `steamapps\common\Godot Engine\`.)
 
 Comandos (executar na raiz `C:\Users\zidan\projects\Arc-Impact`):
 
-⚠️ O `Godot_v4.7.2-stable_win64_console.exe` falha neste ambiente ("Main executable ...\Godot_v4.7.2-stable_win64.exe not found") — o diretório só tem `godot.exe`. Para automação use `godot.exe` via redirecionamento `cmd /c` (o `>` do PowerShell não captura a saída do exe GUI) e leia `$LASTEXITCODE`:
+⚠️ Só existe o exe GUI (sem variante `console` nesta instalação) — para automação redirecione a saída via `cmd /c` (o `>` do PowerShell não captura a saída do exe GUI) e leia `$LASTEXITCODE`:
 
 ```powershell
-cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --check-only --script res://x.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
+$GODOT = "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
+cmd /c "`"$GODOT`" --headless --path . --check-only --script res://x.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
 ```
 
 ```powershell
+$GODOT = "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
+
 # Editor visual
-& "C:\Users\zidan\Documents\Godot\godot.exe" --path "."
+& $GODOT --path "."
 
 # Import / validação headless (sempre antes de concluir)
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --editor --quit
+& $GODOT --headless --path "." --editor --quit
 
 # Rodar o jogo headless por N frames (smoke test)
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --quit-after 300
+& $GODOT --headless --path "." --quit-after 300
 
 # Rodar cena específica headless
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." res://screens/game.tscn --quit-after 300
+& $GODOT --headless --path "." res://screens/game.tscn --quit-after 300
 
 # Checagem de sintaxe de um script
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --check-only --script res://components/gameplay/bullet/bullet.gd
+& $GODOT --headless --check-only --script res://components/gameplay/bullet/bullet.gd
 
 # Export Android (requer templates + keystore já configurados)
 # IMPORTANTE: o preset usa "Use Gradle Build" (plugin v2 ArcShare). Antes do
 # 1º export, `res://android/build` precisa existir (menu do editor
 # "Install Android Build Template", ou descompactar android_source.zip do
 # diretório de templates para res://android/build + gravar res://android/.build_version
-# = "4.7.2.stable" e res://android/build/.gdignore vazio). 1ª execução baixa
+# = "<versão>.stable" e res://android/build/.gdignore vazio). 1ª execução baixa
 # Gradle/AGP/NDK via rede; o build fica em android/build/build/.
-& "C:\Users\zidan\Documents\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "." --export-release "Arc-Impact" ./build/Arc-Impact.apk
+# ⚠️ O template instalado localmente é 4.7.2.stable e o editor agora é 4.8:
+# reinstalar o build template (Project → Install Android Build Template) ANTES
+# do próximo export Android.
+& $GODOT --headless --path "." --export-release "Arc-Impact" ./build/Arc-Impact.apk
 ```
 
 ## 3. Estrutura do projeto

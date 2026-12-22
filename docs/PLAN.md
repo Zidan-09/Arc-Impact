@@ -150,13 +150,18 @@ consumo de moedas, pagamentos, anúncios, não alterar o funcionamento do
 
 ### 1.7 Assets da loja (já fornecidos)
 
-- `assets/sprite/store/inactive_store.png` (estado normal) e
-  `assets/sprite/store/active_store.png` (estado pressionado) — banner
-  ~1349×760 com "LOJA" + carrinho neon; **seguem exatamente a convenção
+- `assets/sprite/buttons/store/inactive_store.png` (estado normal) e
+  `assets/sprite/buttons/store/active_store.png` (estado pressionado) — banner
+  "LOJA" + carrinho neon; **seguem exatamente a convenção
   `inactive_*`/`active_*` dos demais botões**.
-- ⚠️ Ainda **não foram importados pelo editor** (sem `.import`, pasta
-  `untracked` no git). Passo 1 da implementação: rodar o editor uma vez em
-  headless para gerar os `.import` antes de referenciar em `.tscn`.
+- Proporção: exportados em **242:100** (`1549×640` nos dois), a mesma da
+  caixa do botão no menu (`custom_minimum_size` 242×100), para que o
+  `stretch_mode=5` (KEEP_ASPECT_CENTERED) desenhe o pill de ponta a ponta
+  como PLAY/FASES. Originais eram ~1344×756 (16:9 com 20% de folga vertical)
+  e saíam 178×100 — 73% da largura da caixa.
+- Importados pelo editor (`.png.import` gerados); a pasta antiga
+  `assets/sprite/store/` foi removida — caminho canônico é
+  `assets/sprite/buttons/store/`.
 
 ### 1.8 Menções existentes a loja (gatilhos já previstos)
 
@@ -320,7 +325,7 @@ produto real, ele sai do catálogo (§7), não deste mapa.
 | Arquivo | Responsabilidade |
 |---|---|
 | `screens/shop.tscn` + `screens/shop.gd` | Tela: monta layout, gerencia `ButtonGroup` das abas, troca `SectionTitle`/`EmptyHint`, consome e zera `static requested_section`, conecta back e a pílula. Sem lógica de compra |
-| `components/ui/buttons/shop-button/ShopButton.tscn` + `shop_button.gd` | Raiz `TextureButton` com `assets/sprite/store/inactive_store.png`/`active_store.png`, `ignore_texture_size=true`, `stretch_mode=5`, `custom_minimum_size` na linha do menu (ver §5.1); script = cópia do padrão `levels_button.gd` apontando para `SHOP_SCENE` |
+| `components/ui/buttons/shop-button/ShopButton.tscn` + `shop_button.gd` | Raiz `TextureButton` com `assets/sprite/buttons/store/inactive_store.png`/`active_store.png`, `ignore_texture_size=true`, `stretch_mode=5`, `custom_minimum_size` na linha do menu (ver §5.1); script = cópia do padrão `levels_button.gd` apontando para `SHOP_SCENE` |
 | `screens/home.gd` (novo) | Só wiring: `@onready var wallet := $Wallet`; `wallet.shop_pressed.connect(_on_wallet_shop_pressed)` → define seção **Moedas** e troca de cena. Não toca em mais nada da home |
 
 ### 4.2 Modificados (esta etapa)
@@ -591,8 +596,8 @@ user://shop_owned.json   (gerado em runtime)
 ## 9. Etapas de implementação (ordem executável)
 
 1. [feito] **Importar os sprites da loja:** rodar o editor uma vez em headless para
-   gerar `assets/sprite/store/*.png.import`:
-   `cmd /c "`"C:\Users\zidan\Documents\Godot\godot.exe`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
+   gerar `assets/sprite/buttons/store/*.png.import`:
+   `cmd /c "`"<Godot>`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
    conferir `$LASTEXITCODE` (comando do AGENTS §2).
 2. [feito] **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
    copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,

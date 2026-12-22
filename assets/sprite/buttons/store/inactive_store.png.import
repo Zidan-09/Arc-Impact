@@ -2,21 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dg32281xmo23g"
-path="res://.godot/imported/inactive_store.png-d728248401e7db5b851c66369e95b6d7.ctex"
+uid="uid://c5skugb37rdmd"
+path="res://.godot/imported/inactive_store.png-af22a391440246b40a38fecacce0ea56.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprite/store/inactive_store.png"
-dest_files=["res://.godot/imported/inactive_store.png-d728248401e7db5b851c66369e95b6d7.ctex"]
+source_file="res://assets/sprite/buttons/store/inactive_store.png"
+dest_files=["res://.godot/imported/inactive_store.png-af22a391440246b40a38fecacce0ea56.ctex"]
 
 [params]
 
 compress/mode=0
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -25,6 +26,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=false
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0
