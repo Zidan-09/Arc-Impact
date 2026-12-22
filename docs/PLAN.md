@@ -597,7 +597,7 @@ user://shop_owned.json   (gerado em runtime)
 
 1. [feito] **Importar os sprites da loja:** rodar o editor uma vez em headless para
    gerar `assets/sprite/buttons/store/*.png.import`:
-   `cmd /c "`"<Godot>`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
+   `cmd /c "`"C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
    conferir `$LASTEXITCODE` (comando do AGENTS §2).
 2. [feito] **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
    copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,

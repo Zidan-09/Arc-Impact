@@ -248,6 +248,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wall
 - Escala de `RigidBody2D`: sempre duplicar o shape por instância (recurso `.tscn` é compartilhado) — padrão `apply_cannon_scale` / `_fit_shard_*`.
 - `add_child` de corpo físico dentro de callback de física: snapshot + `call_deferred` (padrão shards).
 - Assets: regra inegociável — faltou sprite/ícone/som, **parar e pedir ao usuário**; sem placeholder silencioso.
+- **Commits (Conventional Commits, em inglês):** `type(scope): descrição` — tipo minúsculo, escopo curto, frase no imperativo sem ponto final. Tipos usados no repo: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`, `style`. Escopos comuns: `shop`, `home`, `wallet`, `ui`, `game`, `assets`, `probes`, `sandbox`, `agents`, `plan`. Mudança multiarquivo: corpo em bullets (inglês) listando os grupos. Um commit por mudança coerente (código + probes/docs dessa mudança juntos). Ex.: `fix(shop): repoint store button sprites to moved assets`.
 
 ## 7. Testes e validação
 
@@ -279,6 +280,7 @@ Antes de concluir qualquer tarefa:
 10. Não declarar concluído sem as validações do §7.
 11. Investigar causa raiz (reproduzir em probe, medir) em vez de correção superficial — sobretudo em física/colisão/spawn/CCD.
 12. Não repetir pesquisas já documentadas aqui (paths da Godot, comandos, arquitetura, regras de material). Se este arquivo estiver desatualizado, atualize-o em vez de re-investigar toda vez.
+13. Ao criar commits, aplicar o padrão do §6 (`type(scope): descrição` em inglês) automaticamente — não pedir o exemplo ao usuário nem perguntar o formato.
 
 ## 9. Decisões técnicas (não alterar casualmente)
 
