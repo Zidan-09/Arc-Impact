@@ -66,9 +66,16 @@ $GODOT = "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windo
 # diretório de templates para res://android/build + gravar res://android/.build_version
 # = "<versão>.stable" e res://android/build/.gdignore vazio). 1ª execução baixa
 # Gradle/AGP/NDK via rede; o build fica em android/build/build/.
-# ⚠️ O template instalado localmente é 4.7.2.stable e o editor agora é 4.8:
-# reinstalar o build template (Project → Install Android Build Template) ANTES
-# do próximo export Android.
+# ⚠️ A Godot Steam guarda os dados em <Godot>/editor_data/ (export_templates/4.8.stable,
+# android-sdk, keystores/debug.keystore, editor_settings-4.8.tres) — NÃO em
+# %APPDATA%\Godot, que fica defasado e sem Android SDK/keystore.
+# res://android/build está no template 4.8.stable (reinstalado em 23/12/2026).
+# Export falhou com "Unable to set up Android build directory" quando
+# android/.build_version não batia com a versão do editor → reinstalar o build
+# template. NDK 29 não está instalado, mas o build não compila código nativo
+# (só usa godot-lib.*.aar pré-compilado) e passa sem ele.
+# Validar assinatura com apksigner.bat verify --print-certs (build-tools 36.1.0 do
+# SDK Steam); `keytool -jarfile` não serve porque o APK é assinado só em v2.
 & $GODOT --headless --path "." --export-release "Arc-Impact" ./build/Arc-Impact.apk
 ```
 
