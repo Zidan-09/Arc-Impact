@@ -10,6 +10,10 @@ class_name DifficultyConfig extends Resource
 @export var glass_count: Vector2i = Vector2i(0, 2) # (min, max)
 @export var stone_count: Vector2i = Vector2i(0, 0)
 @export var metal_count: Vector2i = Vector2i(0, 0)
+## Espinhos (letal, indestrutível): (min, max) por fase. Introdução
+## gradual a partir da fase 15 (DifficultyTable._bands); 0 em todo o
+## restante da curva.
+@export var spike_count: Vector2i = Vector2i(0, 0)
 @export var required_ricochets_min: int = 0 # 0 (fase ≤10) ou 1..2 (fase 11+)
 @export var allowed_archetypes: Array[StringName] = [&"open_shot"]
 @export var solver_angle_step: float = 2.0 # graus; Etapa 5 calibra
@@ -29,6 +33,7 @@ func to_dict() -> Dictionary:
 		"glass_count": {"x": glass_count.x, "y": glass_count.y},
 		"stone_count": {"x": stone_count.x, "y": stone_count.y},
 		"metal_count": {"x": metal_count.x, "y": metal_count.y},
+		"spike_count": {"x": spike_count.x, "y": spike_count.y},
 		"required_ricochets_min": required_ricochets_min,
 		"allowed_archetypes": archetypes,
 		"solver_angle_step": solver_angle_step,
@@ -49,6 +54,8 @@ static func from_dict(data: Dictionary) -> DifficultyConfig:
 	cfg.stone_count = Vector2i(int(stone.get("x", 0)), int(stone.get("y", 0)))
 	var metal: Dictionary = data.get("metal_count", {"x": 0, "y": 0})
 	cfg.metal_count = Vector2i(int(metal.get("x", 0)), int(metal.get("y", 0)))
+	var spike: Dictionary = data.get("spike_count", {"x": 0, "y": 0})
+	cfg.spike_count = Vector2i(int(spike.get("x", 0)), int(spike.get("y", 0)))
 	cfg.required_ricochets_min = int(data.get("required_ricochets_min", 0))
 	cfg.allowed_archetypes.clear()
 	for archetype in Array(data.get("allowed_archetypes", [&"open_shot"])):

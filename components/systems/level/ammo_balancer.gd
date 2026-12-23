@@ -46,11 +46,19 @@ static func complexity(grid: GridState, arcs: Dictionary) -> int:
 	#    caminho (vidro atravessa no mesmo disparo; ricochete não custa
 	#    munição). Cenário de tiro limpo custa 1 => 0 extra.
 	var extra := maxi(int(arcs.get("min_cost", 0)), 1) - 1
+	var direct := GridLevelValidator.direct_kinds(grid)
 	# 2) Rota indireta obrigatória: metal (indestrutível) cruza a reta
 	#    canhão→alvo => só passa rebatendo ou achar janela fora da reta.
 	#    Execução mais precisa pede uma tentativa extra.
-	if GridState.Cell.METAL in GridLevelValidator.direct_kinds(grid):
+	if GridState.Cell.METAL in direct:
 		extra += 1
+	# 3) Espinho cruza a reta: célula letal que nenhum arco pode atravessar
+	#    (solver aborta) => a rota direta morre e o tiro precisa de outra
+	#    janela. Mesma leitura do metal: uma tentativa extra.
+	for v in direct:
+		if GridState.is_spike(v):
+			extra += 1
+			break
 	return extra
 
 

@@ -17,6 +17,13 @@ const COLS := {
 	7: Color(0.30, 0.80, 0.55, 0.85),
 }
 
+## Espinho (spine.png): centro do conteúdo dentro do canvas 1024², medido
+## em tests/probes/_probe_spike_fit.gd (bbox do alpha x 204..819,
+## y 250..819 => centro 511.5/534.5; o jogo usa Sprite2D.position
+## (0,-23) sobre o centro do sprite (512,512) => -512/-535). Replicamos
+## aqui a MESMA transformação para a prévia bater com o jogo.
+const SPIKE_CONTENT_CENTER := Vector2(512, 535)
+
 
 func set_grid(g: GridState) -> void:
 	grid = g
@@ -40,7 +47,22 @@ func _draw() -> void:
 			var v := grid.get_cell(col, row)
 			var r := Rect2(Vector2(col, row) * cs, Vector2(cs, cs))
 			var tex: Texture2D = SandboxToolButton.texture_for(v)
-			if tex != null:
+			if tex != null and GridState.is_spike(v):
+				# Espinho: o conteúdo preenche a célula EXATAMENTE como no
+				# jogo (cell_scale_for do bbox 616x570 + centro do conteúdo)
+				# e gira na orientação da célula — o que se vê aqui é o que
+				# se joga. draw_set_transform = T * R * S (mesma ordem do
+				# Sprite2D rotacionado do jogo).
+				var spike_scale := GridState.cell_scale_for(
+					MaterialRules.base_size(ObstacleDefinition.KIND_SPIKE))
+				draw_set_transform(
+					r.get_center(),
+					deg_to_rad(GridState.spike_rotation(v)),
+					spike_scale
+				)
+				draw_texture(tex, -SPIKE_CONTENT_CENTER, Color(1, 1, 1, 1))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			elif tex != null:
 				# Sprite real do elemento, preservando proporção: cabe
 				# na célula sem deformar (mesma regra da paleta).
 				var tsize := tex.get_size()

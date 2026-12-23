@@ -10,6 +10,7 @@ class_name ObstacleDefinition extends Resource
 const KIND_GLASS := &"glass"
 const KIND_METAL := &"metal"
 const KIND_STONE := &"stone"
+const KIND_SPIKE := &"spike"
 
 @export var id: String = "" # "obs_01" (determinístico: índice no array)
 @export var kind: StringName = KIND_GLASS

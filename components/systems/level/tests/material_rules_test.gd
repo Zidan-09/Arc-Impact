@@ -12,6 +12,7 @@ func _init() -> void:
 	failures += _check_glass()
 	failures += _check_stone()
 	failures += _check_metal()
+	failures += _check_spike()
 	failures += _check_unknown()
 	failures += _check_geometry() # Etapa 2 (geometria de referência)
 	if failures == 0:
@@ -60,11 +61,26 @@ func _check_metal() -> int:
 	return 0
 
 
+func _check_spike() -> int:
+	# spike_obstacle.gd: indestrutível (INF_HP), o projétil é ANIQUILADO
+	# em hit() antes de qualquer resposta de física — sem ricochete e sem
+	# atravessar declarados (nunca aplicados; ver material_rules.gd).
+	if MaterialRules.max_hp(ObstacleDefinition.KIND_SPIKE) != MaterialRules.INF_HP:
+		return _fail("spike deveria ser indestrutível (INF_HP)")
+	if MaterialRules.velocity_retain(ObstacleDefinition.KIND_SPIKE) != 1.0:
+		return _fail("spike retain != 1.0 (nunca aplicado)")
+	if MaterialRules.passes_through(ObstacleDefinition.KIND_SPIKE):
+		return _fail("spike não deveria atravessar")
+	if MaterialRules.bounces(ObstacleDefinition.KIND_SPIKE):
+		return _fail("spike não deveria rebotar (bala morre no contato)")
+	return 0
+
+
 func _check_unknown() -> int:
 	if MaterialRules.is_known(&"adamantium"):
 		return _fail("kind desconhecido reportado como conhecido")
-	if MaterialRules.kinds().size() != 3:
-		return _fail("kinds() deveria ter exatamente 3 materiais")
+	if MaterialRules.kinds().size() != 4:
+		return _fail("kinds() deveria ter exatamente 4 materiais")
 	return 0
 
 
@@ -76,11 +92,14 @@ func _check_geometry() -> int:
 		return _fail("structure_size != (482, 448)")
 	if MaterialRules.floor_size() != Vector2(500, 500):
 		return _fail("floor_size != (500, 500)")
-	# Colisores casam com a arte: metal 547x547, vidro 952x935.
+	# Colisores casam com a arte: metal 547x547, vidro 952x935,
+	# espinho 616x570 (bbox do alpha de spine.png).
 	if MaterialRules.base_size(ObstacleDefinition.KIND_METAL) != Vector2(547, 547):
 		return _fail("metal base != (547, 547)")
 	if MaterialRules.base_size(ObstacleDefinition.KIND_GLASS) != Vector2(952, 935):
 		return _fail("glass base != (952, 935)")
+	if MaterialRules.base_size(ObstacleDefinition.KIND_SPIKE) != Vector2(616, 570):
+		return _fail("spike base != (616, 570)")
 	# Cada material preenche exatamente uma célula na escala instanciada.
 	for kind in MaterialRules.kinds():
 		var filled := MaterialRules.base_size(kind) * GridState.cell_scale_for(MaterialRules.base_size(kind))

@@ -36,12 +36,25 @@ static func texture_for(cell_value: int) -> Texture2D:
 		GridState.Cell.STRUCTURE:
 			path = "res://assets/sprite/structure/structure.png"
 		_:
-			path = ""
+			# Espinhos (4 orientações): MESMA arte — a rotação é aplicada
+			# no ícone (icon_rotation), como no jogo.
+			if GridState.is_spike(cell_value):
+				path = "res://assets/sprite/spines/spine.png"
+			else:
+				path = ""
 	var tex: Texture2D = null
 	if not path.is_empty() and ResourceLoader.exists(path):
 		tex = ResourceLoader.load(path) as Texture2D
 	_tex_cache[cell_value] = tex
 	return tex
+
+
+## Rotação do ícone na paleta (rad, CW): espelho da rotação usada em jogo
+## (GridState.spike_rotation). Demais elementos nunca rotacionam.
+static func icon_rotation(cell_value: int) -> float:
+	if GridState.is_spike(cell_value):
+		return deg_to_rad(GridState.spike_rotation(cell_value))
+	return 0.0
 
 
 static func display_name(cell_value: int) -> String:
@@ -60,7 +73,25 @@ static func display_name(cell_value: int) -> String:
 			return "Metal"
 		GridState.Cell.STRUCTURE:
 			return "Viga"
+	# Os 4 espinhos compartilham o rótulo ("Espinho" cabe na faixa da
+	# paleta); a orientação se distingue pelo ícone girado + tooltip.
+	if GridState.is_spike(cell_value):
+		return "Espinho"
 	return "?"
+
+
+## Tooltip distinto por orientação (o rótulo é igual para as 4 variantes).
+static func orientation_tooltip(cell_value: int) -> String:
+	match cell_value:
+		GridState.Cell.SPIKE_UP:
+			return "Espinho para cima"
+		GridState.Cell.SPIKE_RIGHT:
+			return "Espinho para direita"
+		GridState.Cell.SPIKE_DOWN:
+			return "Espinho para baixo"
+		GridState.Cell.SPIKE_LEFT:
+			return "Espinho para esquerda"
+	return ""
 
 
 func setup(p_cell: int) -> void:
@@ -100,6 +131,12 @@ func setup(p_cell: int) -> void:
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.texture = SandboxToolButton.texture_for(cell)
+	# Espinho: gira o ícone na mesma orientação usada em jogo (a arte
+	# aponta para cima). pivot no centro do 52x52 para girar no lugar.
+	var rot := SandboxToolButton.icon_rotation(cell)
+	if rot != 0.0:
+		_icon.pivot_offset = Vector2(26, 26)
+		_icon.rotation = rot
 	row.add_child(_icon)
 	_name_label = Label.new()
 	_name_label.text = SandboxToolButton.display_name(cell)
@@ -108,7 +145,8 @@ func setup(p_cell: int) -> void:
 	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_name_label.add_theme_font_size_override("font_size", 16)
 	row.add_child(_name_label)
-	tooltip_text = _name_label.text
+	var tip := SandboxToolButton.orientation_tooltip(cell)
+	tooltip_text = tip if not tip.is_empty() else _name_label.text
 
 
 func set_selected(selected: bool) -> void:

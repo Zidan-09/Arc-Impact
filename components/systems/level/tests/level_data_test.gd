@@ -134,6 +134,39 @@ func _check_table_coverage() -> int:
 	if DifficultyTable.get_config(16).score_min <= DifficultyTable.get_config(1).score_min:
 		printerr("  [table] endgame sem piso mais alto que a banda inicial.")
 		failures += 1
+	# Espinhos: (0,0) até a fase 14; entra com 1 na 15 e sobe gradual
+	# até (2,3) nas 19-20; endgame reutiliza a faixa mais difícil.
+	for level in range(1, 15):
+		var sc := DifficultyTable.get_config(level).spike_count
+		if sc != Vector2i(0, 0):
+			printerr("  [table] fase %d (≤14) com spike_count=%s (esperado 0,0)." % [level, str(sc)])
+			failures += 1
+	var spike_levels := {
+		15: Vector2i(1, 1), 16: Vector2i(1, 2), 18: Vector2i(1, 2),
+		19: Vector2i(2, 3), 20: Vector2i(2, 3),
+	}
+	for level in spike_levels:
+		var sc := DifficultyTable.get_config(level).spike_count
+		if sc != spike_levels[level]:
+			printerr("  [table] fase %d com spike_count=%s (esperado %s)." % [
+				level, str(sc), str(spike_levels[level])])
+			failures += 1
+	var over_spike := DifficultyTable.get_config(999).spike_count
+	if over_spike != DifficultyTable.get_config(20).spike_count:
+		printerr("  [table] fase 999 não reutilizou spike_count do endgame.")
+		failures += 1
+	# Round-trip do campo novo (save/config legado sem a chave).
+	var spike_cfg := DifficultyTable.get_config(17)
+	var spike_dict := spike_cfg.to_dict()
+	var spike_back := DifficultyConfig.from_dict(spike_dict)
+	if spike_back.spike_count != spike_cfg.spike_count:
+		printerr("  [table] spike_count não sobreviveu ao round-trip (%s -> %s)." % [
+			str(spike_cfg.spike_count), str(spike_back.spike_count)])
+		failures += 1
+	var legacy_cfg := DifficultyConfig.from_dict({})
+	if legacy_cfg.spike_count != Vector2i(0, 0):
+		printerr("  [table] dict vazio deveria dar spike_count (0,0), veio %s." % str(legacy_cfg.spike_count))
+		failures += 1
 	return failures
 
 

@@ -52,16 +52,32 @@ static func _bands() -> Array:
 			"score": Vector2(6.0, 20.0),
 		},
 		{
-			"from": 11, "to": 15, "ammo": 3, "max_obstacles": 9,
+			"from": 11, "to": 14, "ammo": 3, "max_obstacles": 9,
 			"glass": Vector2i(1, 3), "stone": Vector2i(1, 3), "metal": Vector2i(1, 3),
 			"ricochets": 1, "archetypes": [&"blocked_direct", &"stone_gate", &"combo_order", &"bunker"],
-			"score": Vector2(9.0, 26.0),
+			"score": Vector2(9.0, 26.0), "spike": Vector2i(0, 0),
 		},
 		{
-			"from": 16, "to": 20, "ammo": 3, "max_obstacles": 12,
+			# Introdução do espinho (letal, indestrutível): 1 por fase —
+			# entrada suave, nunca antes da 15. A faixa 11–14 preserva
+			# exatamente os valores antigos (ammos/obstáculos/metal iguais)
+			# para as fases ≤14 continuarem idênticas bit a bit.
+			"from": 15, "to": 15, "ammo": 3, "max_obstacles": 9,
+			"glass": Vector2i(1, 3), "stone": Vector2i(1, 3), "metal": Vector2i(1, 3),
+			"ricochets": 1, "archetypes": [&"blocked_direct", &"stone_gate", &"combo_order", &"bunker"],
+			"score": Vector2(9.0, 26.0), "spike": Vector2i(1, 1),
+		},
+		{
+			"from": 16, "to": 18, "ammo": 3, "max_obstacles": 12,
 			"glass": Vector2i(1, 4), "stone": Vector2i(2, 4), "metal": Vector2i(2, 4),
 			"ricochets": 2, "archetypes": [&"blocked_direct", &"bunker", &"combo_order"],
-			"score": Vector2(11.0, 32.0),
+			"score": Vector2(11.0, 32.0), "spike": Vector2i(1, 2),
+		},
+		{
+			"from": 19, "to": 20, "ammo": 3, "max_obstacles": 12,
+			"glass": Vector2i(1, 4), "stone": Vector2i(2, 4), "metal": Vector2i(2, 4),
+			"ricochets": 2, "archetypes": [&"blocked_direct", &"bunker", &"combo_order"],
+			"score": Vector2(11.0, 32.0), "spike": Vector2i(2, 3),
 		},
 	]
 
@@ -76,6 +92,7 @@ static func _make_config(level_number: int, band: Dictionary) -> DifficultyConfi
 	cfg.glass_count = band["glass"]
 	cfg.stone_count = band["stone"]
 	cfg.metal_count = band["metal"]
+	cfg.spike_count = band.get("spike", Vector2i(0, 0))
 	cfg.required_ricochets_min = int(band["ricochets"])
 	cfg.allowed_archetypes.clear()
 	for archetype in Array(band["archetypes"]):

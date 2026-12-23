@@ -24,6 +24,10 @@ const ERR_WRONG_MATERIAL := "WRONG_MATERIAL"
 const ERR_NO_VIABLE_PATH := "NO_VIABLE_PATH"
 const ERR_HIGH_ARC_FREE := "HIGH_ARC_FREE"
 const ERR_WRONG_BLOCKER := "WRONG_BLOCKER"
+## Espinho sem estrutura de apoio (base não é FLOOR/STONE/METAL/STRUCTURE).
+const ERR_SPIKE_UNANCHORED := "SPIKE_UNANCHORED"
+## Espinho com o ápice bloqueado (célula à frente ocupada ou fora da grade).
+const ERR_SPIKE_BLOCKED := "SPIKE_BLOCKED"
 
 const BULLET_RADIUS := 10.0
 ## Velocidade de saída da bala (Cannon, sem multiplicador de força).
@@ -71,8 +75,8 @@ static func validate(grid: GridState, ammo: int = 3, arcs: Dictionary = {}) -> D
 	return {"ok": errors.is_empty(), "errors": errors}
 
 
-## Checagens ESTRUTURAIS baratas (piso/canhão/alvo): O(grade), sem BFS e,
-## sobretudo, sem `sample_arcs` (a simulação balística, que custa ~19ms no
+## Checagens ESTRUTURAIS baratas (piso/canhão/alvo/espinho): O(grade), sem BFS
+## e, sobretudo, sem `sample_arcs` (a simulação balística, que custa ~19ms no
 ## desktop e é o gargalo do editor Sandbox no Android — ver
 ## `components/systems/sandbox/tests/sandbox_perf_probe.gd`). Produzem todos os
 ## códigos "hard" do `SandboxValidator` (HARD_ERRORS) na MESMA ordem do
@@ -83,7 +87,32 @@ static func structural_errors(grid: GridState) -> Array[String]:
 	_check_floor(grid, errors)
 	_check_cannon(grid, errors)
 	_check_target(grid, errors)
+	_check_spikes(grid, errors)
 	return errors
+
+
+## Espinhos: base apoiada em estrutura (FLOOR/STONE/METAL/STRUCTURE) e
+## ápice apontando para célula vazia DENTRO da grade. Barato (O(grade), sem
+## BFS), por isso mora em `structural_errors` — caminho "hard" do editor
+## Sandbox (bloqueia Testar). Para no PRIMEIRO erro, como as demais
+## checagens estruturais.
+static func _check_spikes(grid: GridState, errors: Array[String]) -> void:
+	for row in grid.rows:
+		for col in grid.cols:
+			var v := grid.get_cell(col, row)
+			if not GridState.is_spike(v):
+				continue
+			var base := GridState.spike_base_offset(v)
+			var base_cell := Vector2i(col + base.x, row + base.y)
+			if not grid.in_bounds(base_cell.x, base_cell.y) \
+					or not GridState.is_spike_anchor(grid.get_cell(base_cell.x, base_cell.y)):
+				errors.append(ERR_SPIKE_UNANCHORED)
+				return
+			var tip := Vector2i(col, row) - base
+			if not grid.in_bounds(tip.x, tip.y) \
+					or grid.get_cell(tip.x, tip.y) != GridState.Cell.EMPTY:
+				errors.append(ERR_SPIKE_BLOCKED)
+				return
 
 
 ## Posição física do canhão: centro da célula, exatamente uma célula
@@ -645,6 +674,13 @@ static func sample_arcs(grid: GridState, ammo: int) -> Dictionary:
 					# (arco aborta) — só conta como alcançado o arco que ele
 					# consegue PROVAR, nunca um que dependeria do ricochete
 					# no chão. Pior caso: subconta arcos, não superconta.
+					break
+				if GridState.is_spike(v):
+					# Espinho letal: a bala morre ao tocar as pontas, sem
+					# ricochete e sem atravessar. O solver aborta o arco na
+					# célula INTEIRA (conservador: a colisão real são só os
+					# triângulos, mas nenhum arco que cruza a célula conta
+					# como viável) — nunca superconta viabilidade.
 					break
 				if v == GridState.Cell.METAL:
 					# Ricochete REAL: metal tem PhysicsMaterial com

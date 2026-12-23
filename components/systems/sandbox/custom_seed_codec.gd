@@ -71,7 +71,7 @@ static func decode(seed: String) -> Dictionary:
 	for i in run_count:
 		var cell := int(payload[6 + i * 2])
 		var length := int(payload[6 + i * 2 + 1])
-		if cell < GridState.Cell.EMPTY or cell > GridState.Cell.STRUCTURE:
+		if cell < GridState.Cell.EMPTY or cell > GridState.Cell.SPIKE_LEFT:
 			return {"ok": false, "level": null, "error": ERR_PAYLOAD}
 		if length <= 0:
 			return {"ok": false, "level": null, "error": ERR_PAYLOAD}

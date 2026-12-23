@@ -23,6 +23,7 @@ func _run() -> void:
 	failures += _check_roundtrip_reproduces_level()
 	failures += _check_invalid_seed_rejected()
 	failures += _check_share_never_opens_popup_path()
+	failures += _check_spike_roundtrip()
 	if failures == 0:
 		print("SEED_SHARE_TEST: PASS")
 	else:
@@ -161,3 +162,76 @@ func _check_share_never_opens_popup_path() -> int:
 			printerr("  [share] hint vazio para o resultado %d" % r)
 			fails += 1
 	return fails
+
+
+## Espinhos nas 4 orientações sobrevivem ao codec (RLE), ao dict do
+## CustomLevel e viram ObstacleDefinition com rotação/mechanic corretos.
+func _check_spike_roundtrip() -> int:
+	var fails := 0
+	var lv := CustomLevel.create_named("Fase com espinhos", 3)
+	# Base de piso + canhão/alvo (pré-requisitos do hard) + âncoras de
+	# pedra para os 4 espinhos (base no lado oposto ao ápice).
+	for col in lv.cols:
+		lv.set_cell(col, 15, GridState.Cell.FLOOR)
+	lv.set_cell(2, 14, GridState.Cell.CANNON)
+	lv.set_cell(20, 4, GridState.Cell.TARGET)
+	lv.set_cell(8, 14, GridState.Cell.STONE) # base do UP
+	lv.set_cell(9, 11, GridState.Cell.STONE) # base do DOWN
+	lv.set_cell(11, 14, GridState.Cell.STONE) # base do RIGHT
+	lv.set_cell(15, 14, GridState.Cell.STONE) # base do LEFT
+	lv.set_cell(8, 13, GridState.Cell.SPIKE_UP) # aponta p/ cima
+	lv.set_cell(9, 12, GridState.Cell.SPIKE_DOWN) # aponta p/ baixo
+	lv.set_cell(12, 14, GridState.Cell.SPIKE_RIGHT) # aponta p/ direita
+	lv.set_cell(14, 14, GridState.Cell.SPIKE_LEFT) # aponta p/ esquerda
+	var spikes_before := _spike_values(lv)
+	if spikes_before.size() != 4:
+		printerr("  [spike_roundtrip] setup com %d espinhos (esperado 4)" % spikes_before.size())
+		return 1
+	# 1) Codec (export/import de seed).
+	var seed := CustomSeedCodec.encode(lv)
+	var res: Dictionary = CustomSeedCodec.decode(CustomSeedCodec.extract_seed(SeedSharer.build_message(seed)))
+	if not bool(res.get("ok", false)):
+		printerr("  [spike_roundtrip] decode falhou: %s" % str(res.get("error")))
+		fails += 1
+	else:
+		var back: CustomLevel = res["level"]
+		if back.cells != lv.cells:
+			printerr("  [spike_roundtrip] grade divergente após codec")
+			fails += 1
+	# 2) Dict (save/load do CustomLevelStore).
+	var dict_back := CustomLevel.from_dict(lv.to_dict())
+	if dict_back.cells != lv.cells:
+		printerr("  [spike_roundtrip] grade divergente após to_dict/from_dict")
+		fails += 1
+	# 3) LevelDefinition: kind, rotação por orientação, mechanic/role.
+	var def := lv.to_level_definition()
+	var spike_obs := {}
+	for obstacle in def.obstacles:
+		if obstacle.kind == ObstacleDefinition.KIND_SPIKE:
+			spike_obs[obstacle.rotation_degrees] = obstacle
+	var expected_rotations := [0.0, 90.0, 180.0, 270.0]
+	for rot in expected_rotations:
+		if not spike_obs.has(rot):
+			printerr("  [spike_roundtrip] sem espinho com rotação %s (tem: %s)" % [
+				str(rot), str(spike_obs.keys())])
+			fails += 1
+			continue
+		var obstacle: ObstacleDefinition = spike_obs[rot]
+		if obstacle.mechanic != &"lethal" or obstacle.role != "hazard":
+			printerr("  [spike_roundtrip] rotação %s com mechanic/role %s/%s" % [
+				str(rot), String(obstacle.mechanic), obstacle.role])
+			fails += 1
+	# 4) Validação hard aceita a fase montada (espinhos ancorados).
+	var hard := SandboxValidator.validate_hard(lv.to_grid())
+	if not bool(hard["ok"]):
+		printerr("  [spike_roundtrip] validate_hard rejeitou fase válida: %s" % str(hard["message"]))
+		fails += 1
+	return fails
+
+
+func _spike_values(lv: CustomLevel) -> Array[int]:
+	var out: Array[int] = []
+	for i in lv.cells.size():
+		if GridState.is_spike(lv.cells[i]):
+			out.append(lv.cells[i])
+	return out

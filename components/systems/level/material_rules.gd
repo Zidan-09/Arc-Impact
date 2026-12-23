@@ -26,7 +26,7 @@ const INF_HP := -1 # sentinel de indestrutível (metal)
 
 
 static func kinds() -> Array[StringName]:
-	return [ObstacleDefinition.KIND_GLASS, ObstacleDefinition.KIND_STONE, ObstacleDefinition.KIND_METAL]
+	return [ObstacleDefinition.KIND_GLASS, ObstacleDefinition.KIND_STONE, ObstacleDefinition.KIND_METAL, ObstacleDefinition.KIND_SPIKE]
 
 
 static func is_known(kind: StringName) -> bool:
@@ -70,6 +70,8 @@ static func scene_for(kind: StringName) -> PackedScene:
 			return preload("res://components/gameplay/obstacles/stone/stoneObstacle.tscn")
 		ObstacleDefinition.KIND_METAL:
 			return preload("res://components/gameplay/obstacles/metal/metalObstacle.tscn")
+		ObstacleDefinition.KIND_SPIKE:
+			return preload("res://components/gameplay/obstacles/spike/spikeObstacle.tscn")
 	push_error("MaterialRules.scene_for: kind desconhecido '%s'." % String(kind))
 	return null
 
@@ -87,6 +89,12 @@ static func base_size(kind: StringName) -> Vector2:
 			return Vector2(500, 500)
 		ObstacleDefinition.KIND_METAL:
 			return Vector2(547, 547)
+		# Espinho: bbox do ALPHA de spine.png (x 204..819, y 250..819) —
+		# o conteúdo preenche a célula exatamente após cell_scale_for, e os
+		# polígonos de colisão (5 triângulos) moram DENTRO desta caixa
+		# (a placa de base fica fora por requisito).
+		ObstacleDefinition.KIND_SPIKE:
+			return Vector2(616, 570)
 	push_error("MaterialRules.base_size: kind desconhecido '%s'." % String(kind))
 	return Vector2.ZERO
 
@@ -162,6 +170,17 @@ static func _rules() -> Dictionary:
 			"max_hp": INF_HP,
 			"velocity_retain": 1.0,
 			"bounces": true,
+			"passes_through": false,
+		},
+		# Espinho: indestrutível (não leva dano) e NÃO tem comportamento
+		# de ricochete/atravessamento — o projétil é ANIQUILADO em
+		# `SpikeObstacle.hit()` antes de qualquer resposta de física (a
+		# raiz nem tem shape; ver spike_obstacle.gd). velocity_retain é
+		# declarativo: nunca é aplicado.
+		ObstacleDefinition.KIND_SPIKE: {
+			"max_hp": INF_HP,
+			"velocity_retain": 1.0,
+			"bounces": false,
 			"passes_through": false,
 		},
 	}

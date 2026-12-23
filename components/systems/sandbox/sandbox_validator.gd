@@ -12,6 +12,8 @@ const HARD_ERRORS: Array[String] = [
 	GridLevelValidator.ERR_TARGET_TOO_CLOSE,
 	GridLevelValidator.ERR_NO_FLOOR,
 	GridLevelValidator.ERR_FLOOR_GAP,
+	GridLevelValidator.ERR_SPIKE_UNANCHORED,
+	GridLevelValidator.ERR_SPIKE_BLOCKED,
 ]
 
 const HARD_MESSAGES := {
@@ -24,6 +26,8 @@ const HARD_MESSAGES := {
 	"TARGET_TOO_CLOSE": "Alvo perto demais do canhão",
 	"NO_FLOOR": "Sem Floor",
 	"FLOOR_GAP": "Base do Floor com buraco",
+	"SPIKE_UNANCHORED": "Espinho sem estrutura de apoio",
+	"SPIKE_BLOCKED": "Espinho bloqueado na frente",
 }
 
 const SOFT_MESSAGES := {

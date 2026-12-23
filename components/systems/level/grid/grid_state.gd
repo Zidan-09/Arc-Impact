@@ -18,6 +18,16 @@ enum Cell {
 	STONE,
 	METAL,
 	STRUCTURE,
+	## Espinho (letal, indestrutível). A ORIENTAÇÃO mora no próprio valor:
+	## a arte de spine.png aponta para CIMA; as variantes são rotações CW
+	## de 90° em Deus (GridState.spike_rotation). Appended por design:
+	## valores ≤7 inalterados mantêm seeds/saves/ASCII legados
+	## byte-idênticos (CustomSeedCodec/CustomLevel serializam o valor
+	## cru da célula).
+	SPIKE_UP,
+	SPIKE_RIGHT,
+	SPIKE_DOWN,
+	SPIKE_LEFT,
 }
 
 const PLAY_W := 1280.0
@@ -111,11 +121,44 @@ func count(value: int) -> int:
 
 
 func count_obstacles() -> int:
-	return count(Cell.GLASS) + count(Cell.STONE) + count(Cell.METAL)
+	return count(Cell.GLASS) + count(Cell.STONE) + count(Cell.METAL) + count(Cell.SPIKE_UP) + count(Cell.SPIKE_RIGHT) + count(Cell.SPIKE_DOWN) + count(Cell.SPIKE_LEFT)
 
 
 static func is_obstacle(value: int) -> bool:
-	return value == Cell.GLASS or value == Cell.STONE or value == Cell.METAL
+	return value == Cell.GLASS or value == Cell.STONE or value == Cell.METAL or value == Cell.SPIKE_UP or value == Cell.SPIKE_RIGHT or value == Cell.SPIKE_DOWN or value == Cell.SPIKE_LEFT
+
+
+## Espinhos (valor ≥ SPIKE_UP e < SPIKE_LEFT). Regra de dados pura,
+## compartilhada por validator, generator e Sandbox.
+static func is_spike(value: int) -> bool:
+	return value >= Cell.SPIKE_UP and value <= Cell.SPIKE_LEFT
+
+
+## Orientação da variação: 0/90/180/270° CW (Godot é CW; a arte aponta
+## para CIMA => SPIKE_UP = 0°).
+static func spike_rotation(value: int) -> float:
+	return (value - Cell.SPIKE_UP) * 90.0
+
+
+## Vantagem da base do espinho (lado onde a placa de base está), em
+## coordenadas de célula. A base fica no lado oposto do apice.
+static func spike_base_offset(value: int) -> Vector2i:
+	match value:
+		GridState.Cell.SPIKE_UP:
+			return Vector2i(0, 1)
+		GridState.Cell.SPIKE_RIGHT:
+			return Vector2i(-1, 0)
+		GridState.Cell.SPIKE_DOWN:
+			return Vector2i(0, -1)
+		GridState.Cell.SPIKE_LEFT:
+			return Vector2i(1, 0)
+	return Vector2i(-1, -1)
+
+
+## Um espinho exige apoio estrutural (FLOOR/STONE/METAL/STRUCTURE) —
+## glass não sustenta (é atravessável e não estrutura).
+static func is_spike_anchor(value: int) -> bool:
+	return value == Cell.FLOOR or value == Cell.STONE or value == Cell.METAL or value == Cell.STRUCTURE
 
 
 ## Origem (canto superior esquerdo) da grade em px, determinística a
@@ -217,4 +260,12 @@ func _glyph(value: int) -> String:
 			return "m"
 		Cell.STRUCTURE:
 			return "+"
+		Cell.SPIKE_UP:
+			return "^"
+		Cell.SPIKE_RIGHT:
+			return ">"
+		Cell.SPIKE_DOWN:
+			return "v"
+		Cell.SPIKE_LEFT:
+			return "<"
 	return "?"

@@ -91,6 +91,21 @@ func _grids() -> Array:
 	var isolated := _base(true)
 	isolated.set_cell(25, 0, GridState.Cell.GLASS)
 	out.append(["obstáculo isolado (soft)", isolated])
+	# Espinho ANCORADO válido (base no Floor, ápice vazio) => nenhum erro
+	var spike_ok := _base(true)
+	spike_ok.set_cell(25, 14, GridState.Cell.SPIKE_UP)
+	out.append(["espinho ancorado (hard ok)", spike_ok])
+	# Espinho SEM apoio (base = célula vazia, longe do Floor) =>
+	# SPIKE_UNANCHORED (sem furar o piso, p/ isolar só o código do espinho)
+	var spike_float := _base(true)
+	spike_float.set_cell(25, 10, GridState.Cell.SPIKE_UP)
+	out.append(["espinho sem apoio", spike_float])
+	# Espinho com ápice bloqueado (célula à frente ocupada) => SPIKE_BLOCKED
+	# (base continua no Floor — só o ápice está tapado)
+	var spike_blocked := _base(true)
+	spike_blocked.set_cell(25, 14, GridState.Cell.SPIKE_UP)
+	spike_blocked.set_cell(25, 13, GridState.Cell.GLASS) # ocupa o ápice
+	out.append(["espinho bloqueado na frente", spike_blocked])
 	return out
 
 

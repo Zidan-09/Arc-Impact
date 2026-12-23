@@ -31,6 +31,8 @@ const ARCH_MIXED := &"mixed"
 ## gerador e balanceamento nunca trabalham com parâmetros diferentes.
 static func generate(seed_value: int, level_number: int, cfg: DifficultyConfig = null) -> Dictionary:
 	var baseline: int = cfg.ammo if cfg != null else DifficultyTable.get_config(level_number).ammo
+	# Faixa de espinhos da fase (0 até a 15; ver DifficultyTable._bands).
+	var spike_range: Vector2i = cfg.spike_count if cfg != null else DifficultyTable.get_config(level_number).spike_count
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%d:%d:%d" % [seed_value, LevelDefinition.GENERATOR_VERSION, level_number])
 	var log: Array[String] = []
@@ -38,7 +40,7 @@ static func generate(seed_value: int, level_number: int, cfg: DifficultyConfig =
 	var tried := 0
 	for _attempt in MAX_CANDIDATES:
 		tried += 1
-		var grid := _build_candidate(rng, level_number)
+		var grid := _build_candidate(rng, level_number, spike_range)
 		# Amostra ÚNICA com o teto da RN-03: métricas independentes da
 		# munição (min_cost, arcos limpos) alimentam o balanceamento e a
 		# validação reaproveita a mesma amostra (sem simular duas vezes).
@@ -72,7 +74,9 @@ static func generate(seed_value: int, level_number: int, cfg: DifficultyConfig =
 
 
 ## Um candidato completo: intenção -> espaço -> peças.
-static func _build_candidate(rng: RandomNumberGenerator, level_number: int) -> GridState:
+## `spike_range` = (min,max) de espinhos da fase; (0,0) => nenhum, sem
+## nenhum sorteio extra (fases ≤14 ficam bit-idênticas à progressão antiga).
+static func _build_candidate(rng: RandomNumberGenerator, level_number: int, spike_range: Vector2i) -> GridState:
 	var archetype := _pick_archetype(rng, level_number)
 	var dims := _pick_dimensions(rng, archetype)
 	var grid := GridState.new(dims.x, dims.y)
@@ -95,7 +99,75 @@ static func _build_candidate(rng: RandomNumberGenerator, level_number: int) -> G
 			_build_mixed(grid, rng, level_number >= 4)
 	_add_cap_structures(grid, rng)
 	_add_ground_details(grid, rng)
+	# Por ÚLTIMO: qualquer sorteio de espinho acontece depois de todos os
+	# desenhos da fase, e fases sem espinho retornam antes de qualquer
+	# draw (RNG stream inalterado => fases ≤14 idênticas).
+	_add_spikes(grid, rng, spike_range)
 	return grid
+
+
+## Espinhos da fase, ancorados sempre numa estrutura (FLOOR/STONE/METAL/
+## STRUCTURE), com o ápice apontando para uma célula vazia. Cada espinho:
+## sortea a contagem na faixa, enumera os lugares válidos numa varredura
+## fixa (linha-coluna, direções UP/DOWN/LEFT/RIGHT) e sorteia um. Sem
+## lugar válido => para (nunca força posição flutuante/inválida).
+## Determinístico: mesma RNG + mesma grade => mesma fase.
+static func _add_spikes(grid: GridState, rng: RandomNumberGenerator, want: Vector2i) -> void:
+	if want.y <= 0:
+		return
+	var cannon := grid.find_first(GridState.Cell.CANNON)
+	# Muzzle: a bala nasce em cannon.x+1/+2 na mesma linha — nunca ocupar
+	# essas células (senão a bala nasceria dentro do espinho).
+	var muzzle: Array[Vector2i] = []
+	if cannon.x >= 0:
+		muzzle.append(Vector2i(cannon.x + 1, cannon.y))
+		muzzle.append(Vector2i(cannon.x + 2, cannon.y))
+	var count := rng.randi_range(want.x, want.y)
+	for _i in count:
+		var spots := _spike_spots(grid, muzzle)
+		if spots.is_empty():
+			return
+		var pick: Vector3i = spots[rng.randi_range(0, spots.size() - 1)]
+		grid.set_cell(pick.x, pick.y, GridState.Cell.SPIKE_UP + pick.z)
+
+
+## Lugares válidos para um espinho: célula vazia, base apoiada em
+## estrutura, aponte em célula vazia DENTRO da grade e fora do muzzle.
+## Ordem fixa (linha-coluna x direção) para o sorteio ser determinístico.
+static func _spike_spots(grid: GridState, muzzle: Array[Vector2i]) -> Array[Vector3i]:
+	var spots: Array[Vector3i] = []
+	var dirs: Array[Vector2i] = [
+		Vector2i(0, -1), # SPIKE_UP: aponta p/ cima, base embaixo
+		Vector2i(1, 0),  # SPIKE_RIGHT: aponta p/ direita, base à esquerda
+		Vector2i(0, 1),  # SPIKE_DOWN: aponta p/ baixo, base em cima
+		Vector2i(-1, 0), # SPIKE_LEFT: aponta p/ esquerda, base à direita
+	]
+	for row in grid.rows:
+		for col in grid.cols:
+			if grid.get_cell(col, row) != GridState.Cell.EMPTY:
+				continue
+			if muzzle.has(Vector2i(col, row)):
+				continue
+			for d in dirs.size():
+				var dir: Vector2i = dirs[d]
+				# `dir` = direção do APICE (comentário em dirs): ápice =
+				# célula nessa direção, base no lado oposto — a MESMA
+				# convenção de GridState.spike_base_offset (que o
+				# validador usa). Inverter aqui faria o gerador exigir
+				# âncora do lado errado e todo candidato com espinho
+				# fosse rejeitado por ERR_SPIKE_UNANCHORED.
+				var tip := Vector2i(col, row) + dir
+				var base := Vector2i(col, row) - dir
+				if not grid.in_bounds(tip.x, tip.y):
+					continue
+				if muzzle.has(tip):
+					continue
+				if grid.get_cell(tip.x, tip.y) != GridState.Cell.EMPTY:
+					continue
+				if not GridState.is_spike_anchor(grid.get_cell(base.x, base.y)):
+					continue
+				spots.append(Vector3i(col, row, d))
+	return spots
 
 
 ## Arquétipo intencional, pesado pela progressão (vidro cedo, metal e
@@ -661,8 +733,12 @@ static func to_def(grid: GridState, seed_value: int, level_number: int, ammo: in
 			ob.kind = _kind_for(v)
 			ob.position = grid.world_pos(col, row)
 			# Escala exata da célula a partir da arte/colisor reais
-			# (vidro 952x935, pedra 500x500, metal 547x547).
+			# (vidro 952x935, pedra 500x500, metal 547x547, espinho
+			# 616x570 = bbox do alpha de spine.png).
 			ob.scale = GridState.cell_scale_for(MaterialRules.base_size(_kind_for(v)))
+			# Espinho: a orientação mora na célula (SPIKE_UP..SPIKE_LEFT)
+			# e vira rotação do Node; os demais nunca rotacionam.
+			ob.rotation_degrees = GridState.spike_rotation(v) if GridState.is_spike(v) else 0.0
 			ob.group = grid.archetype
 			ob.role = _role_for(grid, col, row)
 			ob.anchor = _anchor_for(grid, id_by_cell, col, row)
@@ -706,6 +782,8 @@ static func to_def(grid: GridState, seed_value: int, level_number: int, ammo: in
 
 
 static func _kind_for(v: int) -> StringName:
+	if GridState.is_spike(v):
+		return ObstacleDefinition.KIND_SPIKE
 	match v:
 		GridState.Cell.GLASS:
 			return ObstacleDefinition.KIND_GLASS
@@ -715,6 +793,8 @@ static func _kind_for(v: int) -> StringName:
 
 
 static func _mechanic_for(v: int) -> StringName:
+	if GridState.is_spike(v):
+		return &"lethal"
 	match v:
 		GridState.Cell.GLASS:
 			return &"breakable"
@@ -724,10 +804,12 @@ static func _mechanic_for(v: int) -> StringName:
 
 
 static func _role_for(grid: GridState, col: int, row: int) -> String:
+	var v := grid.get_cell(col, row)
+	if GridState.is_spike(v):
+		return "hazard"
 	var below := grid.get_cell(col, row + 1)
 	if below == GridState.Cell.FLOOR:
 		return "base"
-	var v := grid.get_cell(col, row)
 	if v == GridState.Cell.METAL:
 		return "mirror"
 	if GridState.is_obstacle(grid.get_cell(col, row - 1)):
@@ -736,6 +818,17 @@ static func _role_for(grid: GridState, col: int, row: int) -> String:
 
 
 static func _anchor_for(grid: GridState, id_by_cell: Dictionary, col: int, row: int) -> String:
+	var v := grid.get_cell(col, row)
+	if GridState.is_spike(v):
+		# A base do espinho fica no lado oposto ao apice — a âncora é o
+		# vizinho nessa direção (FLOOR/STONE/METAL/STRUCTURE).
+		var base := GridState.spike_base_offset(v)
+		var base_key := Vector2i(col + base.x, row + base.y)
+		if grid.get_cell(base_key.x, base_key.y) == GridState.Cell.FLOOR:
+			return "floor"
+		if id_by_cell.has(base_key):
+			return String(id_by_cell[base_key])
+		return "floor"
 	var below_key := Vector2i(col, row + 1)
 	if grid.get_cell(col, row + 1) == GridState.Cell.FLOOR:
 		return "floor"

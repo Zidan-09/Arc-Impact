@@ -128,6 +128,11 @@ func _build_tool_buttons() -> void:
 		GridState.Cell.STONE,
 		GridState.Cell.METAL,
 		GridState.Cell.STRUCTURE,
+		# Espinho: 4 ferramentas, uma por orientação (mesma arte girada).
+		GridState.Cell.SPIKE_UP,
+		GridState.Cell.SPIKE_RIGHT,
+		GridState.Cell.SPIKE_DOWN,
+		GridState.Cell.SPIKE_LEFT,
 	]
 	for cell in cells:
 		var b := SandboxToolButton.new()
@@ -284,14 +289,16 @@ func _apply_tool(col: int, row: int) -> void:
 	# Alternância pintar/apagar com a mesma ferramenta: o traço decide o modo
 	# na primeira célula — célula vazia pinta, célula com a ferramenta atual
 	# apaga (arrastar segue apagando as iguais). Células com outro elemento
-	# são ignoradas.
+	# são ignoradas. Exceção: espinho sobre espinho = GIRAR no lugar (as 4
+	# ferramentas são orientações da mesma peça), para corrigir a orientação
+	# sem apagar e repintar.
 	var current := _grid.get_cell(col, row)
 	if _paint_erasing:
 		if current != _tool:
 			return
 		_grid.set_cell(col, row, GridState.Cell.EMPTY)
 	else:
-		if current != GridState.Cell.EMPTY:
+		if current != GridState.Cell.EMPTY and not (GridState.is_spike(_tool) and GridState.is_spike(current)):
 			return
 		if _tool == GridState.Cell.CANNON or _tool == GridState.Cell.TARGET:
 			# Peças únicas: pintar remove a anterior (reposiciona) — invariante count==1.

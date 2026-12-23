@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://components/gameplay/obstacles/spike/spike_obstacle.gd" id="1_spike"]
+[ext_resource type="Texture2D" uid="uid://cwg2d72iwisgl" path="res://assets/sprite/spines/spine.png" id="2_spine"]
+
+[node name="SpikeObstacle" type="StaticBody2D"]
+script = ExtResource("1_spike")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+position = Vector2(0, -23)
+texture = ExtResource("2_spine")
+
+[node name="HitBox" type="Area2D" parent="."]
+collision_mask = 3
+
+[node name="Tip1" type="CollisionPolygon2D" parent="HitBox"]
+polygon = PackedVector2Array(-213, -264, -308, 152, -116, 152)
+
+[node name="Tip2" type="CollisionPolygon2D" parent="HitBox"]
+polygon = PackedVector2Array(-107, -280, -204, 152, -11, 152)
+
+[node name="Tip3" type="CollisionPolygon2D" parent="HitBox"]
+polygon = PackedVector2Array(0, -284, -101, 152, 100, 152)
+
+[node name="Tip4" type="CollisionPolygon2D" parent="HitBox"]
+polygon = PackedVector2Array(107, -280, 11, 152, 204, 152)
+
+[node name="Tip5" type="CollisionPolygon2D" parent="HitBox"]
+polygon = PackedVector2Array(213, -264, 115, 152, 308, 152)

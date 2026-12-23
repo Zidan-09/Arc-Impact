@@ -81,4 +81,12 @@ func _grid_from_ascii(ascii: String) -> GridState:
 					grid.set_cell(col, row, GridState.Cell.METAL)
 				"+":
 					grid.set_cell(col, row, GridState.Cell.STRUCTURE)
+				"^":
+					grid.set_cell(col, row, GridState.Cell.SPIKE_UP)
+				">":
+					grid.set_cell(col, row, GridState.Cell.SPIKE_RIGHT)
+				"v":
+					grid.set_cell(col, row, GridState.Cell.SPIKE_DOWN)
+				"<":
+					grid.set_cell(col, row, GridState.Cell.SPIKE_LEFT)
 	return grid

@@ -145,7 +145,7 @@ static func from_dict(data: Dictionary) -> CustomLevel:
 	for i in n:
 		var v := int(raw[i])
 		# Célula fora do enum é descartada como EMPTY (nunca crash).
-		if v < GridState.Cell.EMPTY or v > GridState.Cell.STRUCTURE:
+		if v < GridState.Cell.EMPTY or v > GridState.Cell.SPIKE_LEFT:
 			v = GridState.Cell.EMPTY
 		lv.cells[i] = v
 	lv.created_at = int(data.get("created_at", 0))
@@ -198,7 +198,9 @@ func to_level_definition() -> LevelDefinition:
 			ob.role = _role_for(grid, col, row)
 			ob.anchor = _anchor_for(grid, id_by_cell, col, row)
 			ob.mechanic = _mechanic_for(v)
-			ob.rotation_degrees = 0.0
+			# Espinho: a orientação mora na célula (SPIKE_UP..SPIKE_LEFT)
+			# e vira rotação do Node; os demais nunca rotacionam.
+			ob.rotation_degrees = GridState.spike_rotation(v) if GridState.is_spike(v) else 0.0
 			def.obstacles.append(ob)
 			id_by_cell[Vector2i(col, row)] = ob.id
 	var m := 0
@@ -238,6 +240,8 @@ func to_level_definition() -> LevelDefinition:
 
 
 static func _kind_for(v: int) -> StringName:
+	if GridState.is_spike(v):
+		return ObstacleDefinition.KIND_SPIKE
 	match v:
 		GridState.Cell.GLASS:
 			return ObstacleDefinition.KIND_GLASS
@@ -247,6 +251,8 @@ static func _kind_for(v: int) -> StringName:
 
 
 static func _mechanic_for(v: int) -> StringName:
+	if GridState.is_spike(v):
+		return &"lethal"
 	match v:
 		GridState.Cell.GLASS:
 			return &"breakable"
@@ -256,10 +262,12 @@ static func _mechanic_for(v: int) -> StringName:
 
 
 static func _role_for(grid: GridState, col: int, row: int) -> String:
+	var v := grid.get_cell(col, row)
+	if GridState.is_spike(v):
+		return "hazard"
 	var below := grid.get_cell(col, row + 1)
 	if below == GridState.Cell.FLOOR:
 		return "base"
-	var v := grid.get_cell(col, row)
 	if v == GridState.Cell.METAL:
 		return "mirror"
 	if GridState.is_obstacle(grid.get_cell(col, row - 1)):
@@ -268,6 +276,17 @@ static func _role_for(grid: GridState, col: int, row: int) -> String:
 
 
 static func _anchor_for(grid: GridState, id_by_cell: Dictionary, col: int, row: int) -> String:
+	var v := grid.get_cell(col, row)
+	if GridState.is_spike(v):
+		# A base do espinho fica no lado oposto ao ápice: a âncora é o
+		# vizinho nessa direção (FLOOR/STONE/METAL/STRUCTURE).
+		var base := GridState.spike_base_offset(v)
+		var base_key := Vector2i(col + base.x, row + base.y)
+		if grid.get_cell(base_key.x, base_key.y) == GridState.Cell.FLOOR:
+			return "floor"
+		if id_by_cell.has(base_key):
+			return String(id_by_cell[base_key])
+		return "floor"
 	var below_key := Vector2i(col, row + 1)
 	if grid.get_cell(col, row + 1) == GridState.Cell.FLOOR:
 		return "floor"

@@ -15,7 +15,7 @@
 | Plataforma | Android (`export_presets.cfg` preset `Arc-Impact` → `./build/Arc-Impact.apk`, `arm64-v8a`, pacote `com.arvenis.arcimpact`); PC/Web previstos no GDD mas sem preset ativo |
 | Física 3D | `Jolt Physics` (2D usa GodotPhysics2D padrão + CCD manual em `bullet.gd`) |
 
-Características: fases procedurais infinitas (grade discreta), 1–4 tiros/fase, 3 materiais (vidro/pedra/metal), alvo buraco-negro com captura magnética, editor Sandbox offline com seeds `ARC1`, persistência local `user://*.json`.
+Características: fases procedurais infinitas (grade discreta), 1–4 tiros/fase, 3 materiais (vidro/pedra/metal) + espinho letal indestrutível (fase ≥15), alvo buraco-negro com captura magnética, editor Sandbox offline com seeds `ARC1`, persistência local `user://*.json`.
 
 Docs de design (leitura sob demanda, não re-ler sempre): `docs/GDD.md`, `docs/PRD.md`, `docs/Levels.md`, `docs/PLAN.md` (Sandbox), `docs/SANDBOX.md` (guia do jogador).
 
@@ -167,6 +167,7 @@ Atenção: `cannon.tscn` tem `base_shot_speed=1000` legado; o valor efetivo da f
 - `RigidBody2D`, `CircleShape2D r=57.717 × escala do canhão` (`apply_cannon_scale` duplica o shape por instância), `collision_layer=2, mask=3`.
 - CCD manual obrigatório (GodotPhysics2D medido como inerte aqui): `cast_motion` + sonda `_probe_solids` + raio `intersect_ray` com `collide_with_areas=true`, até `CCD_MAX_CONTACTS=3`/tick.
 - Roteador único `_route_hit()` com dedup `_notified_ids` + dedup por frame p/ texto/SFX. Vidro tem caminho próprio via `HitBox.body_entered → route_external_hit()`.
+- Espinho: detecção em 2 vias (raio de `_swept_check` → ramo Area2D do `_route_hit`, + `HitBox.body_entered → route_external_hit` p/ rasante). Guards `if is_broken: return` após `_swept_check` e `break` após `_route_contact_hits` (evita rotear após a bala já morrer). `_impact_material` mapeia `SpikeObstacle → KIND_METAL`. A raiz do espinho não tem shape ⇒ o CCD (`_sweep_against_solids`) não a enxerga ⇒ sem ricochete/pontuação.
 - Shards (layer 8) e `Target` (sem shape) são ignorados pelo roteador — guarda intencional.
 
 ### 5.3 Materiais (vale o código, não o PRD)
@@ -176,6 +177,7 @@ Atenção: `cannon.tscn` tem `base_shot_speed=1000` legado; o valor efetivo da f
 | `glass` (vidro, `Area2D HitBox` atravessável) | 1 | Destroi, `linear_velocity *= 0.85`, projétil atravessa; spawna shards (`call_deferred`) |
 | `stone` (pedra, `bounce=1.0/friction=0`) | 2 | 1º hit racha (rebote parcial do motor); 2º hit destrói, atravessa com `*=0.85`, reaplica velocidade após 2 `physics_frame` |
 | `metal` (metal, `bounce=1.0/friction=0`) | ∞ (`INF_HP=-1`) | `on_hit_completed = pass` — ricochete pleno do motor, sem atenuação em código |
+| `spike` (espinho, `SpikeObstacle` — hazard letal) | ∞ (`INF_HP=-1`) | Raiz `StaticBody2D` **sem shape** (nunca ricocheteia/n pontua); 5 `CollisionPolygon2D` triangulares (só as pontas) numa `HitBox` Area2D; `hit()` chama `del_bullet()` — bala aniquilada, espinho indestrutível, sem shards/`notify_destroyed`. Feedback mapeado como `metal` |
 | `floor` | — | `bounce=0.7/friction=0` — ricochete parcial |
 | `Barrier`/topo (`world_boundary`) | — | `bounce=1.0/friction=0`, `hit()` no-op; feedback mapeado como `metal` |
 
@@ -189,8 +191,9 @@ Sem `CollisionShape2D` (bala atravessa). Duas `Area2D` (mask só balas): `Gravit
 
 - Determinística: RNG `hash(seed, GENERATOR_VERSION, level)`; mesma `(seed, versão, fase)` = mesma fase.
 - `FastLevelGenerator.generate(seed, level)`: até `MAX_ATTEMPTS=30`, `TIME_BUDGET_MS=250`; retorna `{def, candidates, sims, ms, score, fallback_used, ultimate, log}`. Fallback `_ultimate_grid()` (barreira de vidro mínima) se tudo falhar.
-- Bandas (`DifficultyTable`): 1–3 (só vidro, tiro direto), 4–6 (vidro+pedra), 7–10 (+metal raro), 11–15 (metal bloqueia reta, ≥1 ricochete), 16–20/endgame (≥2 ricochetes). Fases >20 reusam a banda mais dura.
-- Munição (`AmmoBalancer`): `clamp(patamar + complexidade, 1, 4)` — complexidade = `(min_cost-1)` +1 se metal cruza a reta. Invariante: `ammo >= min_cost`.
+- Bandas (`DifficultyTable`): 1–3 (só vidro, tiro direto), 4–6 (vidro+pedra), 7–10 (+metal raro), 11–15 (metal bloqueia reta, ≥1 ricochete), 16–20/endgame (≥2 ricochetes). Fases >20 reusam a banda mais dura. **Espinhos (`spike_count: Vector2i`, separado dos ricochetes)**: (0,0) até a fase 14, 15→(1,1), 16–18→(1,2), 19–20/endgame→(2,3) — **nunca antes da fase 15**; `DifficultyConfig.to_dict/from_dict` com default (0,0) p/ dicts legados. A faixa 11–14 preserva os valores antigos p/ fases ≤14 serem bit-idênticas.
+- Espinhos (`GridLevelGenerator._add_spikes`, chamado POR ÚLTIMO em `generate`): sortea `randi_range(want.x,want.y)`, enumera lugares válidos (`_spike_spots`: base em FLOOR/STONE/METAL/STRUCTURE + ápice vazio + fora do muzzle) e sortea um; sem lugar ⇒ para (nunca força posição flutuante). `tip = cell + dir` / `base = cell - dir` casa com `GridState.spike_base_offset` (validador). `sample_arcs` aborta na célula de espinho (trata como letal total — conservador). `AmmoBalancer.complexity` +1 se espinho cruza a reta direta.
+- Munição (`AmmoBalancer`): `clamp(patamar + complexidade, 1, 4)` — complexidade = `(min_cost-1)` +1 se metal cruza a reta, +1 se espinho cruza a reta. Invariante: `ammo >= min_cost`.
 - Espacial (`GridValidator` + `docs/Levels.md`): canhão nas 4 colunas-base da esquerda apoiado no Floor com 2 células livres à frente; alvo à direita fora do Floor e longe (Manhattan ≥5 base); obstáculos/structures conectados ao Floor (BFS); Floor base contínuo; sem flutuantes.
 - Contorno (`LevelBuilder`): laterais `Barrier` visíveis afastadas `BARRIER_FLOOR_GAP_CELLS=5` células; topo invisível em `max_apex_lift = v²/2g + 366 + 500` (nenhum arco válido alcança); base aberta.
 
@@ -217,8 +220,8 @@ Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wall
 
 ### 5.8 Sandbox / níveis personalizados
 
-- Grade fixa MVP **26×16**; ferramentas: canhão/alvo (únicos — pintar move), floor, vidro, pedra, metal, viga/structure (só visual, sem colisão, igual ao procedural), borracha.
-- `SandboxValidator.validate(grid, ammo)`: hard bloqueia Testar (1 canhão zona esquerda + apoio + frente livre; 1 alvo fora do Floor e longe; base contínua); soft só avisa (flutuante, isolada, trivial, impossível).
+- Grade fixa MVP **26×16**; ferramentas: canhão/alvo (únicos — pintar move), floor, vidro, pedra, metal, viga/structure (só visual, sem colisão, igual ao procedural), borracha, **espinho (4 orientações — pintar sobre espinho existente ROTACIONA 90°)**.
+- `SandboxValidator.validate(grid, ammo)`: hard bloqueia Testar (1 canhão zona esquerda + apoio + frente livre; 1 alvo fora do Floor e longe; base contínua; **espinho ancorado — `ERR_SPIKE_UNANCHORED` se a base não está em FLOOR/STONE/METAL/STRUCTURE, `ERR_SPIKE_BLOCKED` se o ápice está ocupado**); soft só avisa (flutuante, isolada, trivial, impossível). Ambos em `HARD_ERRORS`.
 - **Validação no editor é em 2 camadas (perf Android)**: `sandbox_editor.gd` roda por mudança de célula só `validate_hard()` (estrutural, ~0,2ms — mesma `ok`/mensagem do Testar) e agenda `_revalidate_full()` (o `validate()` completo com `sample_arcs`, ~19,5ms desktop/×3 no celular) com debounce `SOFT_REVALIDATE_DELAY=0,5s` via `_process`; o sufixo "(N aviso(s))" só aparece quando o full roda. `_on_test_pressed` usa `validate_hard` (idêntico ao `validate` para o botão). Motivo: `_revalidate` rodava no handler de toque a cada célula pintada e travava o Android. Não reintroduzir `SandboxValidator.validate` completo no caminho de input.
 - `CustomLevel.to_level_definition()`: constrói def sem RNG (`level_number=0`, tags `[custom,sandbox]`, alvo rotação 0).
 - Seeds `ARC1.<base64url>.<crc>`: RLE de células + dims-base + ammo + checksum; `CustomSeedCodec.encode/decode`; limite 2048 chars; `decode` já valida hard.
@@ -262,9 +265,10 @@ Antes de concluir qualquer tarefa:
 2. `--check-only --script` nos arquivos alterados.
 3. Smoke headless da cena tocada (`--quit-after 300`).
 4. Se mexeu em geração/física/save: rodar probes do domínio (`grid_generator_test`, `builder_test`, `winnability_probe`, `material_rules_test`, `ammo_balance_test`, `save_manager_test`, probes de `bullet/tests/*`).
-5. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais), `_probe_wallet_layout`, `_probe_wallet_reward` (estados da cápsula); p/ verificação visual, `_probe_wallet_screenshot` **janelado** (captura home/gameplay/recompensa em PNG no temp).
-6. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
-7. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
+5. Se mexeu em espinho: `spike_impact_test` (ponta mata em 400/2000/6000 px/s, placa atravessa viva, rasante via `body_entered`, espinho 180° mata subindo, indestrutível 2 tiros sem shards), `_probe_spike_gen` (rampa 0 antes da 15, ancoragem/rotação ≥15), `seed_share_test` (4 orientações no codec/dict/def), `sandbox_hard_path_test` (UNANCHORED/BLOCKED), e conferir que fases 1–14 continuam byte-idênticas (`_probe_spike_baseline` diff vs baseline).
+6. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais), `_probe_wallet_layout`, `_probe_wallet_reward` (estados da cápsula); p/ verificação visual, `_probe_wallet_screenshot` **janelado** (captura home/gameplay/recompensa em PNG no temp).
+7. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
+8. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
 
 ## 8. Regras para agentes de IA (obrigatórias)
 

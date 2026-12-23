@@ -200,6 +200,11 @@ func _physics_process(_delta: float) -> void:
 	# contato físico ⟺ impacto comunicado, exatamente 1x por bala/corpo.
 	if upcoming.length() > 0.01:
 		_swept_check(current, current + upcoming)
+		if is_broken:
+			# O roteador destruiu a bala NESTE tick (ex.: espinho, que mata
+			# pela via do raio): sem CCD nem integração — o nó já está
+			# marcado para free e ricochete/SFX extras seriam espúrios.
+			return
 		upcoming = (linear_velocity + get_gravity() * _delta) * _delta
 	# CCD manual preditivo: varre `upcoming` e trava na pose de primeiro
 	# contato com o ricochete de material já aplicado. A bala nunca chega
@@ -239,7 +244,10 @@ func _physics_process(_delta: float) -> void:
 			_route_contact_hits(hit)
 			current = hit["position"]
 			remaining = (linear_velocity + get_gravity() * _delta) * _delta
-			if remaining.length() <= CCD_MIN_SWEEP_LEN:
+			# `is_broken`: se o hit comunicado destruiu a bala (rota
+			# destrutiva de um obstáculo), nenhum contato/ricochete
+			# seguinte deste tick é válido — encerra a varredura.
+			if is_broken or remaining.length() <= CCD_MIN_SWEEP_LEN:
 				break
 	_prev_position = current
 	global_position = current
@@ -636,6 +644,10 @@ func _impact_material(node: Node) -> StringName:
 	if node is StoneObstacle:
 		return ObstacleDefinition.KIND_STONE
 	if node is MetalObstacle:
+		return ObstacleDefinition.KIND_METAL
+	if node is SpikeObstacle:
+		# Espinho: feedback de metal (mesma onomatopeia/SFX do Barrier,
+		# precedente em "sem classe própria de material") — sem assets novos.
 		return ObstacleDefinition.KIND_METAL
 	if node is Barrier:
 		return ObstacleDefinition.KIND_METAL
