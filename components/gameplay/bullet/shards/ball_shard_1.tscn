@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://q7l2eyixyhm5" path="res://components/gameplay/bullet/shards/ball_shard.gd" id="1_shard"]
+[ext_resource type="Texture2D" uid="uid://d35iaftx680vi" path="res://assets/sprite/ball/ball_shard_1.png" id="1_tex"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_shard"]
+friction = 0.4
+bounce = 0.3
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_shard"]
+size = Vector2(61.5, 25.88)
+
+[node name="BallShard1" type="RigidBody2D"]
+collision_layer = 8
+collision_mask = 9
+mass = 0.2
+physics_material_override = SubResource("PhysicsMaterial_shard")
+script = ExtResource("1_shard")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.85)
+scale = Vector2(0.375, 0.375)
+texture = ExtResource("1_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(12.94, -43.88)
+shape = SubResource("RectangleShape2D_shard")

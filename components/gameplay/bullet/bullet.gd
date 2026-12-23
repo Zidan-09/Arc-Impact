@@ -111,6 +111,33 @@ const CCD_MAX_CONTACTS := 3
 # a escala com o comprimento do passo.
 const SOLID_PROBE_DEPTH := 0.2
 
+# Fragmentos da bala ao estilhaçar (`del_bullet(shatter)`, hoje só o
+# caminho do esinho). Cenas authoradas com Sprite2D em escala 0.375 (=
+# escala-base do sprite em bullet.tscn); no spawn `_fit_ball_shard`
+# reescala sprite + colisor para a escala atual da bala, mesmo padrão de
+# `GlassObstacle._fit_shard_to_glass` (shape duplicado por instância).
+const BALL_SHARD_SCENES: Array[PackedScene] = [
+	preload("res://components/gameplay/bullet/shards/ball_shard_1.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_2.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_3.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_4.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_5.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_6.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_7.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_8.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_9.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_z10.tscn"),
+	preload("res://components/gameplay/bullet/shards/ball_shard_z11.tscn"),
+]
+const BALL_SHARD_BASE_SCALE := 0.375
+# Dispersão idêntica à dos shards de obstáculo (glass/stone): a bola
+# estilhaça com a mesma "explosão" dos demais fragmentos da fase.
+const BALL_SHARD_MIN_SPEED := 150.0
+const BALL_SHARD_MAX_SPEED := 400.0
+const BALL_SHARD_SPREAD := 0.5
+const BALL_SHARD_MIN_ANGULAR_VELOCITY := -10.0
+const BALL_SHARD_MAX_ANGULAR_VELOCITY := 10.0
+
 # Instâncias já roteadas (corpo e/ou Area2D do vidro).
 var _notified_ids := {}
 
@@ -729,10 +756,105 @@ func _on_body_entered(body: Node) -> void:
 	_route_hit(body, global_position)
 
 
-func del_bullet():
+## Destroi a bala. `shatter` estilhaça a projétil em fragmentos
+## (`BallShard`) no ponto de impacto — hoje usado só pelo esinho
+## (`SpikeObstacle.hit`); absorção pelo alvo, retorno ao canhão e
+## descarte fora da fase NÃO quebram a bola em pedaços.
+func del_bullet(shatter: bool = false, impact_position: Vector2 = Vector2.INF):
 	if is_broken:
 		return
 
 	is_broken = true
 
+	if shatter:
+		_spawn_ball_shards(impact_position)
+
 	queue_free()
+
+
+## Estilhaça a bala em fragmentos. `del_bullet` roda dentro de callback
+## de física (raio/CCD da bala ou body_entered do HitBox do esinho):
+## adicionar RigidBody2D (shard) com CollisionShape aqui causaria
+## "Can't change this state while flushing queries". Mesmo padrão de
+## `GlassObstacle._spawn_shards`: snapshot do que importa + add_child
+## adiado via call_deferred — nada de `self` pode ser lido no método
+## adiado, pois `self` sofre queue_free() logo em seguida.
+func _spawn_ball_shards(impact_position: Vector2) -> void:
+	var parent := get_parent()
+	if parent == null:
+		parent = get_tree().current_scene
+	if parent == null:
+		return
+	var sprite := $Sprite2D as Sprite2D
+	var origin := global_position
+	# Escala do SPRITE (nó-raiz da bala nunca é escalado:
+	# apply_cannon_scale mexe só em shape + sprite, ver docs ali).
+	var sprite_scale := sprite.scale
+	var sprite_size := sprite.get_rect().size
+	var shatter_velocity := linear_velocity
+	call_deferred(
+		"_spawn_ball_shards_deferred",
+		parent, origin, sprite_scale, sprite_size,
+		shatter_velocity, impact_position
+	)
+
+
+func _spawn_ball_shards_deferred(
+	parent: Node,
+	origin: Vector2,
+	sprite_scale: Vector2,
+	sprite_size: Vector2,
+	shatter_velocity: Vector2,
+	impact_position: Vector2
+) -> void:
+	if not is_instance_valid(parent):
+		return
+	var impact := impact_position
+	if impact == Vector2.INF:
+		impact = origin
+	var to_center := origin - impact
+	var explosion_direction: Vector2
+	if to_center.length() > 1.0:
+		explosion_direction = to_center.normalized()
+	elif shatter_velocity.length() > 1.0:
+		explosion_direction = shatter_velocity.normalized()
+	else:
+		explosion_direction = Vector2.UP
+	var bullet_speed := shatter_velocity.length()
+	var spawn_extents := sprite_size * sprite_scale * 0.25
+	for scene in BALL_SHARD_SCENES:
+		if scene == null:
+			continue
+		var spawn_offset := Vector2(
+			randf_range(-spawn_extents.x, spawn_extents.x),
+			randf_range(-spawn_extents.y, spawn_extents.y)
+		)
+		var direction := explosion_direction.rotated(
+			randf_range(-BALL_SHARD_SPREAD, BALL_SHARD_SPREAD)
+		)
+		var shard_speed := bullet_speed * randf_range(0.3, 0.7)
+		shard_speed = clampf(shard_speed, BALL_SHARD_MIN_SPEED, BALL_SHARD_MAX_SPEED)
+		var inst := Shard.spawn(
+			parent, scene,
+			impact + spawn_offset,
+			randf() * TAU,
+			direction * shard_speed,
+			randf_range(
+				BALL_SHARD_MIN_ANGULAR_VELOCITY,
+				BALL_SHARD_MAX_ANGULAR_VELOCITY
+			)
+		)
+		_fit_ball_shard(inst, sprite_scale)
+
+
+## Redimensiona o fragmento para a escala atual da bala (sprite +
+## colisor, shape duplicado por instância — o sub_resource da cena é
+## compartilhado, mesmo padrão de Bullet.apply_cannon_scale).
+func _fit_ball_shard(inst: RigidBody2D, bullet_sprite_scale: Vector2) -> void:
+	(inst.get_node("Sprite2D") as Sprite2D).scale = bullet_sprite_scale
+	var col := inst.get_node("CollisionShape2D") as CollisionShape2D
+	var rect := (col.shape as RectangleShape2D).duplicate() as RectangleShape2D
+	var k := bullet_sprite_scale / BALL_SHARD_BASE_SCALE
+	rect.size *= k
+	col.position *= k
+	col.shape = rect

@@ -14,8 +14,9 @@ extends SceneTree
 ##    triângulo => bala morre (via body_entered do HitBox);
 ##  - espinho pendurado (180°) com bala subindo => morre (rotação
 ##    altera a colisão);
-##  - espinho NUNCA é destruídoo nem solta shards e continua letal
-##    num segundo disparo.
+##  - espinho NUNCA é destruídoo nem solta shards próprios e continua
+##    letal num segundo disparo — mas a BALA estilhaça em BallShard ao
+##    morrer (del_bullet(shatter)); fragmentos próprios do esinho = 0.
 ##
 ## Roda headless, sem framework:
 ##   godot --headless --path . -s res://components/gameplay/obstacles/spike/tests/spike_impact_test.gd
@@ -85,8 +86,10 @@ func _case_tip_kill(msg: String, speed: float, offset_x: float) -> void:
 		"%s => bala aniquilada na ponta" % msg)
 	_check(is_instance_valid(spike),
 		"%s => espinho intacto após o impacto" % msg)
-	_check(_shard_count() == 0,
-		"%s => espinho não soltou shards (%d)" % [msg, _shard_count()])
+	_check(_foreign_shard_count() == 0,
+		"%s => espinho não soltou shards próprios (%d)" % [msg, _foreign_shard_count()])
+	_check(_ball_shard_count() > 0,
+		"%s => bala estilhaçou em fragmentos (%d)" % [msg, _ball_shard_count()])
 	_teardown()
 
 
@@ -179,8 +182,10 @@ func _case_spike_survives(msg: String) -> void:
 			break
 	_check(not is_instance_valid(second), "%s => 2º disparo morreu (segue letal)" % msg)
 	_check(is_instance_valid(spike), "%s => espinho vivo após 2º" % msg)
-	_check(_shard_count() == 0,
-		"%s => nenhum shard em toda a troca (%d)" % [msg, _shard_count()])
+	_check(_foreign_shard_count() == 0,
+		"%s => nenhum shard próprio do esinho na troca (%d)" % [msg, _foreign_shard_count()])
+	_check(_ball_shard_count() >= 11,
+		"%s => disparos estilhaçaram a bala em fragmentos (%d)" % [msg, _ball_shard_count()])
 	_teardown()
 
 
@@ -207,8 +212,23 @@ func _spawn_bullet(pos: Vector2, vel: Vector2) -> Bullet:
 	return bullet
 
 
-func _shard_count() -> int:
-	return get_nodes_in_group("shards").size()
+## Shards que NÃO são fragmentos da bala: o esinho próprio nunca solta
+## nenhum (indestrutível) — qualquer shard estranho seria regressão.
+func _foreign_shard_count() -> int:
+	var n := 0
+	for s in get_nodes_in_group("shards"):
+		if not (s is BallShard):
+			n += 1
+	return n
+
+
+## Fragmentos da bala gerados por del_bullet(shatter) no impacto.
+func _ball_shard_count() -> int:
+	var n := 0
+	for s in get_nodes_in_group("shards"):
+		if s is BallShard:
+			n += 1
+	return n
 
 
 func _check(cond: bool, msg: String) -> void:

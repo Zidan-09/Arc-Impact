@@ -54,4 +54,4 @@ func hit(bullet: RigidBody2D, _impact_position: Vector2 = Vector2.INF) -> void:
 		return
 	# Destrói na hora: sem animação, sem notify_destroyed (o espinho
 	# sobrevive) e sem reaplicar velocidade — o projétil some.
-	(bullet as Bullet).del_bullet()
+	(bullet as Bullet).del_bullet(true, _impact_position)
