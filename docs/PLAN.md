@@ -1,665 +1,780 @@
-# Plano técnico — Loja interna do jogo
+# Plano técnico — PowerUp "Resistência (Indestrutível)"
 
-> Documento de planejamento (**etapa atual: apenas estrutura visual + navegação**).
-> Substitui o planejamento anterior do sistema de moedas (já implementado;
-> histórico preservado no git). Fonte de verdade: o código do projeto. Todos os
-> caminhos, APIs e valores abaixo foram verificados por leitura real dos arquivos.
-
----
-
-## 0. Escopo desta etapa (resumo executivo)
-
-| Nesta etapa (implementar agora) | Etapas futuras (apenas preparar/ planejar) |
-|---|---|
-| Tela `screens/shop.tscn` + `screens/shop.gd` com 5 seções e navegação por abas | Produtos reais (cards, preços, descrições, imagens, estados de aquisição) |
-| Botão da loja na home (`ShopButton`) | Compras com moedas (`CoinWallet.spend`, registro de aquisição) |
-| Pílula de moedas como atalho → loja na seção **Moedas** | Pacotes de moedas com dinheiro real (Google Play Billing) |
-| Saldo (pílula `WalletControl`) visível na loja | Remoção de anúncios efetiva, anúncios |
-| Estados vazios ("EM BREVE") polidos por seção | Carregamento/indisponibilidade de catálogo remoto |
-| Sinal `shop_pressed` no `WalletControl` | Backend de compras, restauração de compras, receipt validation |
-| — (nenhuma persistência nova) | `ShopCatalog`, `ShopOwnershipStore`, `ProductCard`, etc. |
-
-**Restrições desta etapa:** não criar produtos fictícios, não implementar
-consumo de moedas, pagamentos, anúncios, não alterar o funcionamento do
-`CoinWallet`, não criar segunda implementação de saldo.
+> **Status:** planejamento — nenhuma fase implementada, nenhum código alterado.
+> Este documento é a referência de execução para implementação futura. Ao concluir cada
+> fase (implementada, testada e commitada), marcar sua caixa como `[feito]` e registrar o
+> hash do commit. Nunca marcar antecipadamente.
+>
+> Branch atual: `feature/first-powerup`.
 
 ---
 
-## 1. Diagnóstico da arquitetura atual
+## 0. Escopo
 
-### 1.1 Cenas e telas
+**Dentro do escopo:**
 
-- Tela inicial: `screens/home.tscn` (**não tem script** — não existe
-  `home.gd`). A navegação vive dentro dos próprios componentes de botão.
-- Telas de menu seguem um padrão comum (verificado em `settings.tscn`,
-  `levels.tscn`, `custom_levels.tscn`):
-  ```
-  Root (Control, anchors_preset=15 full-rect, script da tela)
-  ├── Background   ← instância de components/environment/background/levels/Background.tscn
-  ├── Dim          ← ColorRect full-rect, ex. Color(0.02,0.02,0.06,0.45), mouse_filter=2
-  ├── Header       ← Control top-wide (offset_bottom≈100), mouse_filter=2
-  │   ├── Back     ← HBoxContainer top-left (offsets 18,26–240,74), separation 10–12
-  │   │   ├── Home ← TextureButton 44–48px, texture_normal=back/inactive_back.png,
-  │   │   │          texture_pressed=back/active_back.png, ignore_texture_size=true,
-  │   │   │          stretch_mode=5, tooltip_text="Voltar para a home"
-  │   │   └── BackLabel ← Label "VOLTAR", font press-start-2p, 12–14px,
-  │   │                    cor Color(0.95,0.9,1,0.75)
-  │   └── Title    ← Label full-width centralizado, font_size 36–40
-  └── (conteúdo da tela: Painel/Mapa/etc.)
-  ```
-- Viewport base 1280×720, `stretch=canvas_items`, `aspect=expand`
-  (`project.godot`) — layout deve funcionar em landscape Android.
+1. Painel expansível de PowerUps no canto superior esquerdo do HUD (somente 1 item hoje,
+   arquitetura preparada para ~5).
+2. Efeito Indestrutível: disparos sobrevivem a obstáculos que os destruiriam, durante
+   toda a fase, para todos os disparos (existentes e futuros).
+3. Compra na loja (aba POWER-UPS) por 50 moedas, com inventário persistido.
+4. Bloqueio total de PowerUps em fases personalizadas/sandbox.
+5. Testes, regressão e atualização do `AGENTS.md`.
 
-### 1.2 Navegação entre telas
+**Fora de escopo:**
 
-- **Não há helper, back-stack ou transição compartilhada.** Padrão único:
-  `get_tree().change_scene_to_file("res://screens/xxx.tscn")` com
-  `const XXX_SCENE := "res://..."` no topo de cada script (35 ocorrências).
-- Som de navegação: `InterfaceSoundManager.pluck()` (autoload
-  `InterfaceSounds`) chamado **imediatamente antes** do `change_scene_to_file`
-  — é autoload justamente porque o botão é liberado junto com a cena.
-  Seleções usam `InterfaceSoundManager.select_sound()` (`levels.gd`).
-- Estado entre cenas = `static var` no script (sobrevive à troca de cena):
-  `game.gd` (`requested_level`, `return_scene`, trio sandbox) e
-  `SandboxEditorState`. **Esse é o mecanismo a repetir para pedir a seção da
-  loja.**
-- Retorno ao home é sempre explícito: `change_scene_to_file("res://screens/home.tscn")`.
-- Só `game.tscn` tem transição com véu (EntryVeil); telas de menu trocam
-  instantaneamente — a loja seguirá o padrão de menu (troca instantânea).
-
-### 1.3 Botões de menu (padrão a copiar)
-
-- Cena = raiz `TextureButton` + par de sprites `inactive_*.png`
-  (`texture_normal`) / `active_*.png` (`texture_pressed`), sem atlas, sem
-  `texture_hover`; `ignore_texture_size=true`, `stretch_mode=5`
-  (`KEEP_ASPECT_CENTERED`), tamanho via `custom_minimum_size`/offsets.
-- Script:
-  ```gdscript
-  extends TextureButton
-  const SOME_SCENE := "res://screens/xxx.tscn"
-  func _ready() -> void:
-      pressed.connect(_on_pressed)
-  func _on_pressed() -> void:
-      InterfaceSoundManager.pluck()
-      get_tree().change_scene_to_file(SOME_SCENE)
-  ```
-- Não existe classe base nem theme compartilhado: é **convenção replicada por
-  componente** (`play-button`, `levels-button`, `settings-button`,
-  `custom-button`...). O anel de foco gamepad é feito com `focus_neighbor_*`
-  declarado em `home.tscn` (Play ⇄ Levels ⇄ Settings).
-
-### 1.4 Pílula de moedas (`WalletControl`)
-
-- `components/ui/wallet/wallet_control.gd` (`class_name WalletControl`,
-  `extends PanelContainer`) + `WalletControl.tscn`.
-- Instanciada em **`screens/home.tscn`** (child direto, sem overrides →
-  `reward_only=false`, sempre visível) e em **`screens/game.tscn`**
-  (`reward_only=true`, nasce oculta).
-- Árvore: `Wallet (PanelContainer)` → `Row (HBoxContainer)` → `CoinIcon`
-  (36×36, `assets/sprite/coin/coin.png`) + `Balance (Label, font_size 30)`
-  + `AddButton (Button, visible=false, text="+")`.
-- **Todos os nós estão com `mouse_filter=2 (IGNORE)`** — a pílula nunca
-  intercepta toque (regra documentada no próprio script: não roubar mira).
-- API pública: `refresh()`, `play_balance_pop()`, `play_reward_granted(n)`,
-  `complete_reward()`, `cancel_reward()` e **`signal add_pressed`** (emitido
-  pelo "+" oculto; **zero consumidores no código — reservado para loja**).
-- O script já documenta: *"sem signal global de saldo"* — consumidores chamam
-  `refresh()` quando precisam.
-- Saldo lido via `preload(".../coin_wallet.gd").balance()`.
-
-### 1.5 Sistema de moedas (`CoinWallet`)
-
-- `components/systems/wallet/coin_wallet.gd` — `class_name CoinWallet`,
-  `extends RefCounted`, **100% `static func`, sem Node, sem signals**.
-- API: `balance()`, `claim_victory(level, stars)`, `coins_for_victory(...)`,
-  **`spend(amount) -> bool`** (existe, sem nenhum chamador — documentado como
-  "débito para a futura loja"), `reset()`, `load_wallet()`.
-- Persistência `user://wallet.json`, escrita atômica tmp→bak→rename, invariante
-  `coins == Σ levels[*].coins`.
-- Mesmo padrão de `ScoreProgressStore` / `SaveManager` / `SettingsManager`:
-  store estático, sem cache, sem notificação — quem precisa re-lê do disco.
-- **Nenhum consumidor lê os `.json` diretamente** — só via `CoinWallet`.
-
-### 1.6 Identidade visual
-
-- **Fonte única:** `assets/font/press-start-2p/press_start_2p_regular.ttf`,
-  aplicada por `theme_override_fonts/font` por nó (não há theme global em
-  `project.godot` nem `.tres` de tema no projeto).
-- Neon = `StyleBoxFlat` (borda + `shadow_color` roxo como glow) e
-  `font_outline_color`/`font_shadow_color` nos Labels. **Sem shaders de glow
-  em UI** (shader só em power-slider e fire-button).
-- Paleta principal usada nas telas de menu:
-
-  | Cor (hex) | Uso |
-  |---|---|
-  | `#22D3EE` ciano | título "FASES" (levels/custom), com sombra `#D946EF` |
-  | `#D76BFD` rosa-lilás | título settings (outline `#5C1A8C`) |
-  | `#A65CF5` lilás | borda de frame interno |
-  | `#7B40D6` roxo médio | borda de painel |
-  | `#732ED9 @35%` | shadow/glow de painel (`shadow_size=18`) |
-  | `#120821 @97%` | fundo de painel (settings) / `#140D21 @95%` (custom) |
-  | `#0D051A/#020206 @45%` | Dim full-screen |
-  | `#F2E6FF @75%` | texto secundário ("VOLTAR", subtítulos) |
-  | `#F59E0B` âmbar | hints |
-  | `#232349` / `#69378C` / `#E6DCF5` | pílula do wallet (fundo/borda/texto) |
-- Tamanhos de fonte: título de tela 36–40, seções 18, "VOLTAR" 12–14,
-  saldo 30, hints 20.
-- Padrão de painel neon (settings.tscn): `StyleBoxFlat_panel` (fundo quase
-  preto roxo, borda 2px `#7B40D6`, radius 20, shadow roxo) + filho `Frame`
-  (`draw_center=false`, borda 3px `#A65CF5`, radius 15) = moldura dupla.
-
-### 1.7 Assets da loja (já fornecidos)
-
-- `assets/sprite/buttons/store/inactive_store.png` (estado normal) e
-  `assets/sprite/buttons/store/active_store.png` (estado pressionado) — banner
-  "LOJA" + carrinho neon; **seguem exatamente a convenção
-  `inactive_*`/`active_*` dos demais botões**.
-- Proporção: exportados em **242:100** (`1549×640` nos dois), a mesma da
-  caixa do botão no menu (`custom_minimum_size` 242×100), para que o
-  `stretch_mode=5` (KEEP_ASPECT_CENTERED) desenhe o pill de ponta a ponta
-  como PLAY/FASES. Originais eram ~1344×756 (16:9 com 20% de folga vertical)
-  e saíam 178×100 — 73% da largura da caixa.
-- Importados pelo editor (`.png.import` gerados); a pasta antiga
-  `assets/sprite/store/` foi removida — caminho canônico é
-  `assets/sprite/buttons/store/`.
-
-### 1.8 Menções existentes a loja (gatilhos já previstos)
-
-- `docs/PRD.md`: UC-06 "Gerenciar Loja / Cosméticos", RF-010, RN-08;
-  IAP "fora de escopo do MVP" (mas a ser suportado).
-- `docs/GDD.md` §Metagame: skins de canhão, trails, temas de UI.
-- `wallet_control.gd`: botão "+" oculto — "quando houver loja".
-- `coin_wallet.gd`: `spend()` — "débito para a futura loja".
-- `AGENTS.md` §5.9: `add_pressed` e `spend()` "prontos p/ loja futura".
-- **Não existe nenhuma cena/script de loja hoje** (grep shop/loja/store → 0
-  em `.gd`/`.tscn`).
+- Novos PowerUps além de "Resistência" (apenas preparar a arquitetura).
+- Novos assets (usar os existentes; se faltar arte, parar e pedir — regra §9 do AGENTS.md).
+- Autoloads novos, mudanças em `project.godot`, `export_presets.cfg`, buses, layers,
+  viewport ou física global.
+- Laser como obstáculo: **não existe no código** (única menção é `docs/GDD.md:109`,
+  ideia futura). Não criar; a solução prevista cobre qualquer destrutor futuro.
+- Reembolso/estorno de PowerUp usado, loja de IAP, skins, melhorias.
 
 ---
 
-## 2. Proposta de implementação
+## 1. Diagnóstico da arquitetura atual (fatos verificados no código)
 
-Integração mínima e coerente com a arquitetura:
+### 1.1 Disparo e destruição do projétil
 
-1. **Nova tela** `screens/shop.tscn` + `screens/shop.gd`, construída sobre o
-   padrão exato das telas de menu (Background + Dim + Header/Back/Title +
-   pílula do wallet + painel neon de conteúdo).
-2. **Cinco seções** como abas (botões `toggle_mode` + `ButtonGroup`) dentro
-   da própria tela; `shop.gd` alterna o conteúdo do painel. Nenhuma cena por
-   seção nesta etapa.
-3. **Botão da loja na home** como componente `ShopButton` seguindo a convenção
-   de botões (par de sprites fornecidos + `pluck()` + `change_scene_to_file`).
-4. **Pílula de moedas vira atalho**: `WalletControl` ganha
-   `signal shop_pressed` (mantém `add_pressed` intacto) e passa a receber
-   toque (mudança de `mouse_filter` só no nó `Row`, sem efeito colateral de
-   layout). Quem hospeda a pílula decide a ação: home → abre a loja na seção
-   **Moedas**; loja → apenas troca para a seção **Moedas**; jogo → abre a
-   loja com teardown mínimo.
-5. **Estado entre cenas** para pedir a seção: `static var requested_section`
-   em `shop.gd` — mesmo mecanismo de `game.gd.return_scene`.
-6. **Zero persistência nova e zero mudança no `CoinWallet`** nesta etapa.
+- `components/gameplay/bullet/bullet.gd` — `class_name Bullet extends RigidBody2D`.
+  - Criação: `Cannon.shoot(power)` (`components/gameplay/cannon/cannon.gd:129–180`)
+    instancia `bullet.tscn`, adiciona ao grupo `"bullets"`, chama
+    `apply_cannon_scale()`, emite `bullet_fired(bullet)` (linha 158) e só então define
+    `linear_velocity`.
+  - `game.gd:118` já conecta `cannon.bullet_fired → _on_bullet_fired` (usado hoje para
+    ligar `ricochet_confirmed` ao score) — **ponto natural para aplicar efeito em disparos
+    novos**.
+  - **Roteador único** `_route_hit(node, pos)` (`bullet.gd:602–638`): todos os 3 caminhos
+    de detecção (raio `_swept_check`, contato CCD `_route_contact_hits`, sinal
+    `body_entered` + externo `route_external_hit`) convergem aqui, com dedup
+    `_notified_ids`. O roteador **não destrói**: chama `node.call("hit", self, pos)` e o
+    obstáculo decide. Feedback (texto+SFX) nasce antes do `hit()`.
+  - **Ponto único de destruição**: `del_bullet(shatter=false, impact_position=INF)`
+    (`bullet.gd:759–772`) — único escritor de `is_broken` e único `queue_free()` de bala
+    viva.
+  - **Existe 1 exceção**: `game.gd:_clear_transient_elements()` (`game.gd:400–406`)
+    remove o grupo `"bullets"` direto na troca de fase (limpeza, não é destruição).
 
-### 2.1 Decisões concretas (com justificativa)
+- **Enumeracão exaustiva de quem chama `del_bullet` (únicos chamadores de produção):**
 
-| # | Decisão | Por quê |
+  | Chamador | Arquivo:linha | Papel | Deve ser bloqueado pela resistência? |
+  |---|---|---|---|
+  | `SpikeObstacle.hit()` | `obstacles/spike/spike_obstacle.gd:45–57` | **letal** — mata e estilhaça | **Sim** |
+  | `Target._absorb()` | `gameplay/target/target.gd:89–93` | **vitória** (emite `target_hit` antes) | Não — senão quebra a condição de vitória |
+  | `BulletReturnDetector` | `gameplay/cannon/bullet_return_detector.gd:6–10` | limpeza (bala voltou ao cano) | Não — senão bala presa atrasa a derrota |
+  | `game.gd:_cull_fallen_bullets()` | `screens/game.gd:445–452` | limpeza (fora do cenário) | Não — senão soft-lock na derrota (`ammo==0` + balas vivas infinitas) |
+  | `_clear_transient_elements()` | `screens/game.gd:400–406` | limpeza de fase | Não passa por `del_bullet` — sem ação |
+
+- **Guardas de "bala morta"** (leem `is_broken`, nenhum escreve): `bullet.gd:199, 230–234,
+  277, 315–316, 603, 649, 747, 764`; `spike_obstacle.gd:53–54`; `target.gd:68, 90`.
+
+### 1.2 Obstáculos e elementos destrutivos
+
+| Tipo | Script | Interação com bala |
 |---|---|---|
-| D1 | Tela `screens/shop.tscn` com script `screens/shop.gd` (sem `class_name`) | Padrão das demais telas (`levels.gd`, `settings.gd`...); referenciada por `preload`/const de string |
-| D2 | Abas = `Button` com `toggle_mode=true` + `ButtonGroup` + `StyleBoxFlat` | Não há sprites de aba e **não se deve inventar assets**; settings já usa pills de texto com `StyleBoxFlat` (ON/OFF, CtrlType) |
-| D3 | Seção inicial do botão da home = **Skins** (primeira seção); pílula força **Moedas** | Padrão determinístico; pílula sempre cai em Moedas "independentemente da seção anterior" (o `static` é consumido em `_ready`) |
-| D4 | Criar `screens/home.gd` novo (só com o wiring do wallet) | `home.tscn` não tem script; navegação por componente não serve aqui porque a pílula precisa de contexto (seção forçada). Arquivo novo, sem reescrever a home |
-| D5 | Sinal **novo** `shop_pressed` no `WalletControl`; `add_pressed` continua intocado e oculto | `add_pressed` é do botão "+" (sem consumidor); misturar semânticas quebraria o hook existente |
-| D6 | Tornar clicável apenas o nó `Row` (`mouse_filter=0 STOP`), raiz continua `IGNORE` | Sem mudança de layout (o `Row` já ocupa toda a pílula); filhos `IGNORE` deixam o evento subir para o pai; raiz `IGNORE` preserva o resto do comportamento |
-| D7 | `game.gd` conecta o sinal com teardown mínimo (`paused=false` + `change_scene_to_file`) | Pílula só aparece no jogo durante a recompensa da vitória; cena inteira é liberada na troca (popup/flight/wallet morrem junto) — nenhum estado a limpar além do `paused` |
-| D8 | Loja volta **sempre à home** (sem back-stack) | Projeto não tem back-stack; retorno explícito é a convenção |
-| D9 | Sem novos arquivos `.json`/stores nesta etapa | Compras/aquisições são etapa futura; criar store vazio seria abstração prematura |
-| D10 | Estados "loading/indisponível" **documentados como contrato, não implementados** | Hoje não há catálogo remoto nem async — não há o que carregar; implementar framework de estados agora seria complexidade prematura (só o estado vazio é real hoje) |
+| Espinho | `obstacles/spike/spike_obstacle.gd` (`SpikeObstacle`) | **Mata** (`del_bullet(true, …)`, estilhaça). Raiz `StaticBody2D` **sem shape** → nunca ricocheteia, não pontua, não é destruído. Detecção via `HitBox` Area2D (raio + `body_entered`) |
+| Vidro | `obstacles/glass/glass_obstacle.gd` | Atravessa (Area2D), `*=0.85`, obstáculo destrói (1 HP) — **bala nunca morre** |
+| Pedra | `obstacles/stone/stone_obstacle.gd` | Ricochete (2 hits); 2º hit destrói a pedra, bala atravessa `*=0.85` — **bala nunca morre** |
+| Metal | `obstacles/metal/metal_obstacle.gd` | Ricochete pleno, indestrutível |
+| Chão/Parede | `floor.tscn`, `barrier.gd` | Ricochete (bounce 0.7 / 1.0) |
+| Alvo | `gameplay/target/target.gd` | Captura = **vitória** + `del_bullet()` |
+| Espinho (espinho é o **único** destrutor atual) | | |
 
----
+Conclusão: hoje **só o espinho destrói bala por obstáculo**. A solução precisa ser
+centralizada para funcionar para ele e para qualquer destrutor futuro (ex.: laser), sem
+exceção duplicada por obstáculo.
 
-## 3. Estrutura da interface
+### 1.3 Fases e identificação de personalizadas
 
-### 3.1 Árvore de nós de `screens/shop.tscn`
+- `screens/game.gd` — máquina `LoadState` (`game.gd:33`), fluxo
+  `COVERING → GENERATING → BUILDING → PREWARMING → REVEALING → READY`.
+- **Marcadores de fase personalizada (statics de sessão, `game.gd:51–56`):**
+  `sandbox_mode: bool`, `sandbox_def: LevelDefinition`, `sandbox_name`,
+  `sandbox_return_scene`, `sandbox_editor_id`.
+- Todos os pontos de entrada de fase personalizada setam esses statics **antes** de
+  `change_scene_to_file(game.tscn)`:
+  - `screens/custom_levels.gd:188–208` (`_on_test`);
+  - `screens/sandbox_editor.gd:497–521` (`_on_test_pressed`).
+- O próprio `game.gd` já usa o critério único `if sandbox_mode and sandbox_def != null`
+  para decidir comportamento (`_ready:150–152`, `_on_target_hit:467–469`,
+  `_on_popup_next:663`, `_on_pause_pressed:684`). **Não há caminho de fase personalizada
+  que escape desse critério.**
+- Reset de fase: `load_level()` (`game.gd:156–219`, campanha) e `_reload_sandbox()`
+  (`game.gd:607–643`) — ambos limpam `TRANSIENT_GROUPS` (`game.gd:19`:
+  `"bullets","bullet_trails","shards","impact_texts"`) e o estado de partida.
+- Vitória `_on_target_hit` (`game.gd:455–482`); derrota `_defeat` (`game.gd:485–489`,
+  via `END_DELAY=8s`); retry `_on_popup_retry` (`game.gd:597–603`).
 
-```
-ShopScreen (Control, anchors_preset=15, mouse_filter=2, script=res://screens/shop.gd)
-├── Background            [instance components/environment/background/levels/Background.tscn]
-├── Dim (ColorRect)       full-rect, color=Color(0.02,0.02,0.06,0.45), mouse_filter=2
-├── Header (Control)      anchors_preset=10 (top-wide), offset_bottom=100, mouse_filter=2
-│   ├── Back (HBoxContainer)  offsets (18,26)-(240,74), separation=10
-│   │   ├── Home (TextureButton)  44×44, texture_normal=assets/sprite/buttons/back/inactive_back.png,
-│   │   │        texture_pressed=.../active_back.png, ignore_texture_size=true, stretch_mode=5,
-│   │   │        tooltip_text="Voltar para a home"
-│   │   └── BackLabel (Label)  "VOLTAR", font press-start-2p, font_size=14,
-│   │            font_color=Color(0.95,0.9,1,0.75), size_flags_vertical=4
-│   └── Title (Label)     full-width centralizado, offset_top=26/bottom=82,
-│            text="LOJA", theme_override_fonts/font=press-start-2p, font_size=40,
-│            font_color=Color(0.133,0.827,0.933)            # ciano neon (padrão levels)
-│            font_shadow_color=Color(0.851,0.275,0.937,0.9)  # sombra rosa = glow
-│            shadow_offset_x/y=0, horizontal_alignment=1
-├── Wallet                [instance components/ui/wallet/WalletControl.tscn]   ← sem overrides
-├── Tabs (HBoxContainer)  anchors_preset=10 (top-wide), offset_top=112, offset_bottom=176,
-│        alignment=1 (center), separation=12, mouse_filter=2
-│   ├── Skins (Button)     toggle_mode=true, group=SectionGroup, custom_minimum_size≈(150,52)
-│   ├── PowerUps (Button)  … text="POWER-UPS"
-│   ├── Upgrades (Button)  … text="MELHORIAS"
-│   ├── Coins (Button)     … text="MOEDAS"
-│   └── NoAds (Button)     … text="SEM ANÚNCIOS"
-├── Content (Panel)       anchors_preset=8 (center), ponto de partida offsets
-│   │                     (±520, -170..+270) — acima do centro p/ não encostar nas abas;
-│   │                     style=StyleBoxFlat_content (cópia do StyleBoxFlat_panel do settings:
-│   │                     bg Color(0.07,0.03,0.13,0.97), borda 2px Color(0.48,0.25,0.84),
-│   │                     corner_radius=20, shadow Color(0.45,0.18,0.85,0.35) size 18)
-│   ├── Frame (Panel)      full-rect + margem 6px, draw_center=false,
-│   │                      borda 3px Color(0.65,0.36,0.96), corner_radius=15
-│   └── Margin (MarginContainer) full-rect, margins 48/36/48/44, mouse_filter=2
-│       └── Body (VBoxContainer) separation=20, alignment=1 (center), mouse_filter=2
-│           ├── SectionTitle (Label)  font press-start-2p 20, cor ciano Color(0.133,0.827,0.933),
-│           │                         horizontal_alignment=1
-│           └── EmptyState (VBoxContainer, alignment=1, separation=14, horizontal_alignment=1)
-│               ├── EmptyTitle (Label)  "EM BREVE", font 24, cor Color(0.961,0.62,0.043)
-│               │                        (âmbar, padrão hint), outline roxo
-│               └── EmptyHint (Label)   font 14, cor Color(0.95,0.9,1,0.75), autowrap, alinhado
-└── [connection] nenhum no .tscn — tudo conectado em _ready (convenção do projeto)
-```
+### 1.4 HUD e UI de gameplay
 
-Recursos sub-resources do `shop.tscn` espelham `settings.tscn`
-(`StyleBoxFlat_content`, `StyleBoxFlat_frame`, `ButtonGroup SectionGroup`,
-ext_resource da fonte press-start-2p).
+- `components/ui/hud/hud.tscn` — raiz `Hud` (Control full-rect, `mouse_filter=IGNORE`):
+  - **`Info` (MarginContainer) — canto superior esquerdo**, margens 24/20, retângulo
+    320×130, com `Column` (VBox) de labels `Level`, `Score`, `Ammo` (fonte 25);
+  - `Controls` (coluna direita, 200 px: PowerSlider + FireButton);
+  - `Pause` (topo-direito).
+- `hud.gd` (43 linhas): API `set_level/set_custom_title/set_ammo/set_score`, sinal
+  `pause_pressed`.
+- **Nada mais ocupa o topo-esquerdo.** Carteira (`WalletControl`) e pause ficam no
+  topo-direito (`RIGHT_GAP=76`, `TOP_MARGIN=24`).
+- **Não existe hoje nenhum elemento expansível/colapsável no HUD.** Padrões de animação
+  disponíveis: `create_tween()` com `TRANS_CUBIC/EASE_OUT` (véu, `game.gd:379–388`),
+  `TRANS_BACK/EASE_OUT` (pop da carteira, `wallet_control.gd:106–108`), fade manual via
+  `_process` (hints de `levels.gd:81–96`).
+- Viewport: 1280×720, `stretch=canvas_items`, `aspect=expand` (`project.godot:26–29`).
+- Regra de som: todo botão de UI toca `InterfaceSoundManager.pluck()`, exceto Fire e
+  PowerSlider; seleção usa `select_sound()` (AGENTS.md / cabeçalho do
+  `interface_sound_manager.gd`).
+- Captura de toque: `game.gd` usa `_unhandled_input` para mira/pan/zoom; controles
+  `mouse_filter=STOP` consomem o evento antes (padrão do `WalletControl`: raiz IGNORE,
+  `Row` STOP).
 
-### 3.2 Estilo das abas (dentro da identidade neon)
+### 1.5 Moedas e inventário
 
-`settings.gd` já constrói pills com `StyleBoxFlat` em runtime — mesmo
-tratamento:
+- `components/systems/wallet/coin_wallet.gd` — `class_name CoinWallet`, estático,
+  `user://wallet.json`:
+  - `balance()` (linha 39), `claim_victory(level, stars)` (47),
+    **`spend(amount)` (93) — existe, testado (`coin_wallet_test.gd:132–139`), sem nenhum
+    chamador de produção** (staged de propósito), `reset()` (106), escrita atômica
+    tmp→bak→rename (`_write`, 186–208).
+- **Não existe sistema de inventário** (busca por `powerup|inventory|consumable` só
+  encontra a aba placeholder da loja e o schema não implementado do PRD §569–582).
+- Reset da home (`components/ui/buttons/reset-button/reset_button.gd:15–19`) zera
+  `save.json`, `score_progress.json`, `wallet.json`.
 
-- **Inativa:** `bg Color(0.08,0.05,0.13,0.95)`, borda 2px `Color(0.48,0.25,0.84)`,
-  radius 12, texto `Color(0.72,0.5,0.93)` (texto idle das pills), font 14.
-- **Ativa (pressed/checked):** `bg Color(0.16,0.08,0.26)`, borda 2px
-  `Color(0.133,0.827,0.933)` (ciano), texto `Color(0.4,0.93,1)`, sombra ciano
-  `shadow_size 10 @30%` — o mesmo par roxo→ciano do resto do jogo.
-- Mesmo `StyleBoxFlat` aplicado em `normal/hover/pressed/focus/disabled`
-  (padrão `_apply_pill_style` de `settings.gd`).
-- Alvo de toque ≥ 48px de altura (Android); `focus_mode` default p/ gamepad.
-- Textos das abas: `SKINS`, `POWER-UPS`, `MELHORIAS`, `MOEDAS`,
-  `SEM ANÚNCIOS`. Se em 1280px a soma estourar (Press Start 2P é monoespaçada
-  ~1px/px de fonte), reduzir `font_size` para 12 e/ou padding para 16 —
-  validar na etapa visual.
+### 1.6 Loja
 
-### 3.3 Textos das seções (status, sem inventar produtos)
+- `screens/shop.tscn` + `screens/shop.gd` (86 linhas):
+  - `enum Section { SKINS, POWER_UPS, UPGRADES, COINS, NO_ADS }` (`shop.gd:14`) e
+    `static var requested_section` (19, consumido e zerado em `_ready:58–59`).
+  - **A aba `Tabs/PowerUps` já existe** (`shop.tscn:177`, texto "POWER-UPS") e é
+    selecionável; o conteúdo é só o estado vazio "EM BREVE"
+    (`SECTION_TITLES`/`EMPTY_HINTS`, `shop.gd:23–37`).
+  - **Não há catálogo, card, preço, compra, saldo nem refresh** — o plano anterior da
+    loja (antigo `docs/PLAN.md` no git HEAD) previa `shop_catalog.gd`,
+    `shop_ownership_store.gd` (`user://shop_owned.json`) e `ProductCard.tscn`, mas
+    **nada disso foi criado**.
+  - Estrutura de conteúdo: `Content/Body/{SectionTitle, EmptyState{EmptyTitle, EmptyHint}}`.
+  - `WalletControl` na loja (`reward_only=false`) mostra saldo vivo; pós-compra o caminho
+    previsto é `wallet.refresh()` + `wallet.play_balance_pop()`
+    (`wallet_control.gd:92–108`).
 
-`shop.gd` mantém dois `const Dictionary` indexados pelo enum — **copy de
-status, não de produto** (nenhum nome de item, preço ou valor de moedas):
+### 1.7 Persistência (5 arquivos, padrão de domínio novo)
 
-| Seção | `SectionTitle` | `EmptyHint` |
+Todos seguem o mesmo padrão: manager estático `class_name … extends RefCounted` em
+`components/systems/<domínio>/`, `const STORE_PATH := "user://<x>.json"` + `STORE_VERSION`,
+API pública com `path` opcional (testabilidade), leitura com fallback `.bak`,
+sanitize-on-read, escrita `.tmp → flush → bak → remove → rename`, `push_warning` na falha.
+Arquivos: `save.json` (SaveManager), `settings.json` (SettingsManager),
+`custom_levels.json` (CustomLevelStore), `score_progress.json` (ScoreProgressStore),
+`wallet.json` (CoinWallet). Ninguém lê os `.json` diretamente fora do dono.
+
+### 1.8 Assets do PowerUp (já existentes, órfãos)
+
+| Arquivo | Tamanho | Estado |
 |---|---|---|
-| Skins | `SKINS DO CANHÃO` | `Personalizações do canhão em preparação.` |
-| Power-ups | `POWER-UPS` | `Itens de fase em preparação.` |
-| Upgrades | `MELHORIAS DO CANHÃO` | `Melhorias permanentes em preparação.` |
-| Coins | `MOEDAS` | `Pacotes de moedas disponíveis em breve.` |
-| NoAds | `SEM ANÚNCIOS` | `Remoção de anúncios disponível em breve.` |
+| `assets/sprite/powerups/indestructible/icon.jpeg` | 1024×1024, ~551 KB | **untracked**, sem `.import` |
+| `assets/sprite/powerups/indestructible/ball.png` | 1024×1024, ~1,7 MB | **untracked**, sem `.import` |
 
-`EmptyTitle` = `EM BREVE` em todas. Se mais tarde qualquer texto precisar de
-produto real, ele sai do catálogo (§7), não deste mapa.
+Nenhum código/referência a eles existe. Convencionais do projeto: snake_case, pasta por
+feature, cada PNG importado tem irmão `.png.import`.
 
-### 3.4 Hierarquia e layout (resumo visual)
+### 1.9 Padrões de teste e commit
 
-```
-[ VOLTAR ]              LOJA                    (pílula: 🪙 saldo)
-            SKINS | POWER-UPS | MELHORIAS | MOEDAS | SEM ANÚNCIOS
-        ┌────────────────── painel neon (moldura dupla) ──────────────────┐
-        │                     SKINS DO CANHÃO                             │
-        │                          EM BREVE                               │
-        │          Personalizações do canhão em preparação.               │
-        └─────────────────────────────────────────────────────────────────┘
-```
+- Testes de domínio: `components/<dom>/<comp>/tests/*_test.gd` — padrão
+  `extends SceneTree` + `_init()`, acumulador `failures`, `printerr("[x] …")` em PT-BR,
+  final `print("<NOME>: PASS")` + `quit(failures)`, arquivos temporários limpos antes/
+  depois, caminhos injetáveis por parâmetro.
+- Probes: `tests/probes/_probe_*.gd` (+`.uid`), `screens/tests/*.gd`.
+- Commits: `type(scope): frase no imperativo em inglês, minúsculo, sem ponto`; escopos
+  usados no repo: `game`, `ui`, `shop`, `wallet`, `assets`, `probes`, `docs`, `agents`…
+  Multiarquivo → corpo em bullets em inglês.
+- Comando base (AGENTS.md §2), na raiz do projeto:
 
-- Hierarquia: Título (40) > seção ativa (ciano) > conteúdo > hints.
-- Adaptativo: tudo por anchors/containers (nenhum pixel fixo de tela);
-  abas centralizadas sobrevivem a `aspect=expand`; painel central com offsets
-  simétricos. Validar em 1280×720 e proporção 20:9.
+  ```powershell
+  $GODOT = "C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
+  cmd /c "`"$GODOT`" --headless --path . --check-only --script res://x.gd > $env:TEMP\out.txt 2>&1"; $LASTEXITCODE; Get-Content $env:TEMP\out.txt
+  ```
 
 ---
 
-## 4. Componentes e responsabilidades
+## 2. Decisões técnicas propostas (e justificativas)
 
-### 4.1 Novos (esta etapa)
+### D1 — Efeito centralizado em `Bullet`, com parâmetro `lethal` em `del_bullet`
+
+Adicionar à `Bullet`:
+
+```gdscript
+var resistance_active := false          # lógico
+const RESISTANT_SPRITE := preload("res://assets/sprite/powerups/indestructible/ball.png")
+
+func enable_resistance() -> void:
+    if resistance_active:
+        return
+    resistance_active = true
+    $Sprite2D.texture = RESISTANT_SPRITE   # + ajuste de escala se necessário (§6)
+
+func del_bullet(shatter := false, impact_position := Vector2.INF, lethal := true) -> void:
+    if is_broken:
+        return
+    if lethal and resistance_active:
+        return                            # destruição letal bloqueada — bala segue
+    is_broken = true
+    ...
+```
+
+**Por quê:**
+
+- `del_bullet` é o **único** ponto de destruição (§1.1) — um guard cobre espinho hoje e
+  qualquer obstáculo destrutor futuro (laser etc.) **sem tocar em cada obstáculo**
+  (regra "evitar exceções duplicadas"; `spike_obstacle.gd` não precisa mudar nada).
+- Default `lethal = true`: chamadores novos de destruidores recebem o comportamento
+  correto automaticamente; só os caminhos de limpeza explicitam `false`.
+- Não é preciso tocar no roteador `_route_hit` nem nas guardas `is_broken` (tornam-se
+  no-ops inofensivas quando a bala sobrevive).
+
+### D2 — Caminhos de limpeza/vitória explicitam `lethal = false`
+
+Mudanças obrigatórias (3 chamadores):
+
+| Chamador | Novo call | Motivo |
+|---|---|---|
+| `target.gd:93` | `bullet.del_bullet(false, Vector2.INF, false)` | `target_hit` já foi emitido; bloquear manteria bala voando após a vitória |
+| `bullet_return_detector.gd:10` | `body.del_bullet(false, Vector2.INF, false)` | limpeza; bloquear segura bala viva no cano e atrasa a derrota |
+| `game.gd:451` (cull) | `node.call("del_bullet", false, Vector2.INF, false)` | limpeza; bloquear causaria **soft-lock**: bala caindo para sempre + derrota depende de "grupo `bullets` vazio" |
+
+`_clear_transient_elements()` não muda (já bypassa `del_bullet` na troca de fase).
+
+### D3 — Inventário em domínio próprio: `components/systems/powerups/` + `user://powerups.json`
+
+- O plano antigo previa `shop_owned.json`, mas **nunca foi implementado** — não há
+  estrutura a reutilizar, e misturar compras permanentes + consumíveis no mesmo arquivo
+  do plano passado não traz ganho hoje.
+- Seguir o padrão exato dos 5 stores existentes (§1.7). A loja fica só como orquestradora
+  de UI; `CoinWallet` continua sendo a **única** dona das moedas (regra da §5.9 do
+  AGENTS.md). Nenhum autoload novo — acesso via `class_name` estático (D12).
+
+```gdscript
+# user://powerups.json
+{ "version": 1, "powerups": { "indestructible": 2 } }
+```
+
+### D4 — Compra transacional com reembolso compensatório
+
+Fluxo em `PowerUpPurchase.buy(id) -> bool` (função estática testável, caminhos
+injetáveis):
+
+1. `CoinWallet.balance() >= price` (validação de saldo é do wallet);
+2. `CoinWallet.spend(price)` — se `false`, aborta (nada mudou);
+3. `PowerUpStore.add(id, 1)` — se `false` (falha de escrita),
+   **`CoinWallet.credit(price)`** (nova função pequena, espelho de `spend`, com teste)
+   e retorna `false`.
+
+Garante as duas invariantes pedidas: sem compra com saldo insuficiente e **nunca moeda
+debitada sem item** (nem item sem débito). Transação entre 2 arquivos não é atômica —
+o reembolso compensatório é o mecanismo correto.
+
+### D5 — Estado por fase é variável de **instância** de `game.gd`
+
+```gdscript
+var _powerup_resistance_active := false     # NÃO static
+```
+
+- Destruição do nó na troca de tela + reset explícito nos pontos de rebuild ⇒
+  **impossível vazar estado entre fases** e impossível consumo duplicado por transição
+  (o consumo é uma chamada única no handler de ativação, guardada pela flag).
+- Helper central `_reset_powerup_state()` chamado no bloco de reset de `load_level()`,
+  em `_reload_sandbox()` e em `_fail_load()` — zera a flag e recalcula o painel.
+
+### D6 — Detecção de fase personalizada: critério único já existente
+
+Usar exatamente `sandbox_mode and sandbox_def != null` (o mesmo da vitória/pause/next).
+Cobre **todos** os pontos de entrada (lista em §1.3) sem depender de como a fase foi
+carregada. Aplicado em 2 camadas:
+1. `game.gd/_mount_def` esconde o painel quando sandbox (UI nem aparece);
+2. o handler de ativação re-verifica o critério (defesa em profundidade — se a UI fosse
+   forçada a aparecer, nada seria consumido).
+
+### D7 — Painel vive no `hud.tscn`; HUD encaminha, `game.gd` valida
+
+- `powerup_panel.tscn` instanciado em `hud.tscn` como filho de `Hud`, **deslocando o
+  `Info` para baixo** (o canto superior esquerdo passa a ser do painel; §8).
+- `hud.gd` só expõe API fina + reemite sinal `powerup_activated(id: StringName)` —
+  validação, consumo e aplicação ficam em `game.gd` (dono do estado da fase).
+  Baixo acoplamento: painel não conhece inventário nem jogo; inventário não conhece UI.
+
+### D8 — Catálogo declarativo para extensibilidade proporcional
+
+`powerup_catalog.gd` com `const DEFINITIONS: Dictionary` (id → nome, descrição, preço,
+ícone) e `MAX_VISIBLE := 5`. O painel e o card da loja constroem suas slots a partir
+do catálogo — adicionar o PowerUp #2 = 1 entrada no catálogo + efeito (se houver),
+sem reconstruir HUD nem loja. Sem abstrações genéricas além disso (não há hierarquia de
+classes de efeito com 1 implementação).
+
+### D9 — Botão de compra = `Button` simples (sem novo asset)
+
+A loja já usa `Button` simples nas abas (`shop.tscn:161–235`). Um sprite próprio de
+"COMPRAR" **não existe** — pela regra §9 do AGENTS.md não criaremos placeholder
+silencioso. Usar `Button` no padrão das abas resolve sem asset novo. Se quiser sprite
+exclusivo no futuro, é um pedido de asset ao usuário (fora deste plano).
+
+### D10 — Retry/derrota/vitória: estado zera, consumo não reembolsa
+
+- Reinício da fase (`retry`, `next`, nova fase, saída e reentrada) ⇒ `_reset_powerup_state()`
+  (D5): flag off, painel volta ao estado inicial, **nenhum consumo extra** (o consumo
+  só acontece em ativação explícita do jogador).
+- O consumo já feito **não é reembolsado** (regra do enunciado: consome na ativação, não
+  na conclusão). Na nova tentativa o jogador pode ativar de novo consumindo **outra
+  unidade** — isso é uma nova ativação deliberada, não duplicação (a duplicação
+  proibida é uma ativação virar 2 consumos).
+- Derrota/vitória/saída: idem — flag é de instância, desaparece com a cena; inventário
+  persiste apenas o que foi consumido.
+
+### D11 — Sem desativação dentro da fase; visual volta naturalmente
+
+A proteção dura **toda a fase** (regra 4 do enunciado) e não há desligamento previsto —
+a arquitetura atual não tem "fim de efeito" (não há powerup com duração). O sprite volta
+ao normal quando os bullets são recriados na próxima fase (`TRANSIENT_GROUPS` limpa tudo).
+Deixar explícito e testado: `disable_resistance()` **não** será criado (YAGNI); se um
+powerup com duração surgir, aí sim ele nasce junto com a condição de encerramento.
+
+### D12 — Sem autoload novo
+
+`project.godot` só tem `BackgroundMusic` e `InterfaceSounds` (regra: não adicionar sem
+justificativa). Inventário/catálogo/compra são `class_name` + funções estáticas
+(`RefCounted`), como SaveManager/SettingsManager/CoinWallet.
+
+### D13 — Interação com obstáculos com resistência ativa (tabela alvo)
+
+| Elemento | Sem resistência | Com resistência |
+|---|---|---|
+| Espinho | Mata + estilhaça | **Atravessa** (raiz sem shape ⇒ sem física de ricochete possível); sem estilhaço; sem destruição do espinho; feedback de impacto (texto/SFX, KIND_METAL) permanece — sinal de que a interação ocorreu |
+| Vidro | Atravessa, destrói o vidro | Igual (a resistência protege a **bala**, não o obstáculo) |
+| Pedra | 2 hits, ricochete | Igual |
+| Metal / Chão / Barreira | Ricochete pleno | Igual |
+| Alvo (absorção) | Vitória + remoção da bala | **Igual** (D2 — `lethal=false`) |
+| Volta ao cano / queda fora | Remoção (limpeza) | **Igual** (D2) |
+| Obstáculo destrutor futuro (ex.: laser com shape) | Depende do `hit()` dele | Bloqueio automático via `del_bullet(lethal=true)`; se tiver shape, o ricochete do motor continua funcionando |
+
+Pontuação: inalterada — espinho não gera `ricochet_confirmed` (sem shape) e não é
+destruído; com resistência a bala apenas passa, sem ponto extra e sem obstáculo removido.
+
+---
+
+## 3. Estrutura de componentes
+
+### 3.1 Criar
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `screens/shop.tscn` + `screens/shop.gd` | Tela: monta layout, gerencia `ButtonGroup` das abas, troca `SectionTitle`/`EmptyHint`, consome e zera `static requested_section`, conecta back e a pílula. Sem lógica de compra |
-| `components/ui/buttons/shop-button/ShopButton.tscn` + `shop_button.gd` | Raiz `TextureButton` com `assets/sprite/buttons/store/inactive_store.png`/`active_store.png`, `ignore_texture_size=true`, `stretch_mode=5`, `custom_minimum_size` na linha do menu (ver §5.1); script = cópia do padrão `levels_button.gd` apontando para `SHOP_SCENE` |
-| `screens/home.gd` (novo) | Só wiring: `@onready var wallet := $Wallet`; `wallet.shop_pressed.connect(_on_wallet_shop_pressed)` → define seção **Moedas** e troca de cena. Não toca em mais nada da home |
+| `components/systems/powerups/powerup_catalog.gd` (`class_name PowerUpCatalog`) | Defs declarativas: `&"indestructible" → {name:"Resistência", description, price:50, icon}`, `MAX_VISIBLE=5`. Só dados |
+| `components/systems/powerups/powerup_store.gd` (`class_name PowerUpStore`) | Inventário: `counts()`, `count(id)`, `add(id,n)->bool`, `consume(id)->bool`, `credit` não (é do wallet); `user://powerups.json`, padrão atômico completo |
+| `components/systems/powerups/powerup_purchase.gd` (`class_name PowerUpPurchase`) | Transação `buy(id)->bool` (D4), orquestra `CoinWallet` + `PowerUpStore`, caminhos injetáveis p/ teste |
+| `components/ui/powerups/powerup_panel.tscn` + `powerup_panel.gd` (`class_name PowerUpPanel`) | Painel expansível do HUD (§8): toggle, lista, slots, animação, sinais |
+| `components/ui/powerups/powerup_slot.tscn` (+ script fino, pode ser embutido no painel) | Slot individual: ícone, quantidade, estados (disponível/zerado/usado), pop de ativação |
+| `components/ui/shop/powerup_card.tscn` + `powerup_card.gd` | Card de produto da aba POWER-UPS (§9) |
+| `components/systems/powerups/tests/powerup_store_test.gd` | Teste unitário do inventário |
+| `components/systems/powerups/tests/powerup_purchase_test.gd` | Teste da transação (sucesso, saldo baixo, falha de escrita → reembolso) |
+| `components/gameplay/bullet/tests/resistance_test.gd` | Teste do efeito na bala (D1/D2) |
+| `tests/probes/_probe_powerup_panel.gd` | Probe do painel (expand/collapse, estados, sumiço em sandbox) |
+| `tests/probes/_probe_shop_powerup.gd` | Probe da loja (card visível na aba, compra atualiza contagem+saldo) |
+| `tests/probes/_probe_powerup_flow.gd` | E2E: comprar → ativar → bala sobrevive a espinho → disparo novo herda → retry reseta sem consumir de novo (backup/restore dos saves reais, padrão `_probe_victory_coins`) |
 
-### 4.2 Modificados (esta etapa)
+### 3.2 Modificar
 
-| Arquivo | Mudança | Risco |
+| Arquivo | Mudança |
+|---|---|
+| `assets/sprite/powerups/indestructible/*` | Importar (gera `.import` via `--headless --editor --quit`) e commitar |
+| `components/gameplay/bullet/bullet.gd` | `resistance_active`, `enable_resistance()`, `RESISTANT_SPRITE`, parâmetro `lethal` em `del_bullet` |
+| `components/gameplay/target/target.gd` | `del_bullet(..., false)` (D2) |
+| `components/gameplay/cannon/bullet_return_detector.gd` | `del_bullet(..., false)` (D2) |
+| `screens/game.gd` | flag de instância + `_reset_powerup_state()`, hook em `_on_bullet_fired`, handler `powerup_activated`, mostrar/esconder painel em `_mount_def`/`_fail_load` |
+| `components/ui/hud/hud.tscn` | Instanciar `PowerUpPanel`; deslocar `Info` para baixo (§8) |
+| `components/ui/hud/hud.gd` | API fina + reemissão do sinal |
+| `screens/shop.tscn` | Container `PowerUpList` irmão de `EmptyState` em `Content/Body` |
+| `screens/shop.gd` | Seção POWER-UPS mostra a lista; handler de compra (D4/D9) |
+| `docs/PLAN.md` | Marcar fases `[feito]` + hash do commit |
+| `AGENTS.md` (Fase 7) | Novo domínio em §3, regra de PowerUps em §5, validações em §7 |
+
+### 3.3 Reutilizar (não recriar)
+
+`CoinWallet.spend/balance` (única economia), padrão de store estático atômico
+(§1.7), `WalletControl.refresh/play_balance_pop`, `InterfaceSoundManager.pluck/select_sound`,
+padrões Tween do projeto, `TRANSIENT_GROUPS`/`level_spawned` (ciclo de vida),
+critério `sandbox_mode and sandbox_def`, aba `Tabs/PowerUps` existente, botão `Button`
+padrão das abas.
+
+### 3.4 Não tocar
+
+`project.godot`, `export_presets.cfg`, `default_bus_layout.tres`, saves existentes,
+geradores/validadores de fase, CCD/roteador da bala (exceto `del_bullet`), tabela de
+materiais, `SandboxValidator`, `reset_button.gd` (o reset **não** zera inventário de
+compras — decisão coerente com o plano anterior da loja: conquistas por moeda não se
+perdem em reset de progresso; documentar em §12).
+
+---
+
+## 4. Fluxos de funcionamento
+
+### 4.1 Ativação (gameplay, campanha)
+
+```
+Jogador toca slot → PowerUpPanel emite powerup_activated(&"indestructible")
+  → hud.gd reemite → game.gd::_on_powerup_activated(id)
+      1. if sandbox_mode and sandbox_def != null: return        (D6, defesa em profundidade)
+      2. if load_state != READY or _loading or _is_paused: return
+      3. if game_over or won: return
+      4. if _powerup_resistance_active: return                  (anti-duplicação)
+      5. if not PowerUpStore.consume(id): panel.refresh(); return (desync defensivo)
+      6. _powerup_resistance_active = true
+      7. para cada nó no grupo "bullets": bullet.enable_resistance()   (balas existentes)
+      8. panel.set_activated(id) → slot entra no estado "usado" + pop + select_sound()
+```
+
+### 4.2 Disparo novo durante proteção ativa
+
+`cannon.bullet_fired` (já conectado em `game.gd:118`) → em `_on_bullet_fired(bullet)`:
+`if _powerup_resistance_active: bullet.enable_resistance()` — antes de qualquer colisão
+(como `bullet_fired` é emitido logo após `add_child`, antes da `linear_velocity`, não há
+janela de frame sem proteção).
+
+### 4.3 Ciclo de vida da fase
+
+| Evento | Efeito no estado | Consumo extra? |
 |---|---|---|
-| `screens/home.tscn` | + ext_resource `ShopButton.tscn`; + nó `Shop` no `VBox` (após `Levels`); + ext_resource/script `home.gd` no root; ajustar `focus_neighbor_*` do anel Play→Levels→Shop→Settings | Baixo — aditivo; VBox já é o local dos botões de menu |
-| `components/ui/wallet/wallet_control.gd` | + `signal shop_pressed`; `Row` com `mouse_filter=0` (de 2); handler que emite o sinal; atualizar comentário do docstring ("loja futura" → "loja: shop_pressed") | Baixo — sem mudança de layout/API existente; `add_pressed` intacto |
-| `components/ui/wallet/WalletControl.tscn` | `Row.mouse_filter = 0` (linha única) | Baixo — só esse nó muda |
-| `screens/game.gd` | + `wallet.shop_pressed.connect(_on_wallet_shop_pressed)`; handler: `get_tree().paused=false` + `change_scene_to_file(SHOP_SCENE)` | Baixo — pílula do jogo só é visível durante a recompensa; nada de estado sobrevive à troca de cena |
-| `AGENTS.md` | Após implementar: registrar loja na estrutura, fluxo e §5.9 (pílula) | Documental |
+| Nova fase / `next` | `_reset_powerup_state()` em `load_level()` | Não |
+| Retry | `_reset_powerup_state()` + balas limpas por `TRANSIENT_GROUPS` | Não (pode ativar de novo com outra unidade — D10) |
+| Derrota | nada a fazer (flag é de instância; popup cobre a UI) | Não |
+| Vitória | idem | Não |
+| Sair p/ home/editor | cena destruída; flag não é static | Não |
+| Troca para fase personalizada | painel escondido em `_mount_def`; flag zerada | Não |
+| Falha de carga (`_fail_load`) | `_reset_powerup_state()` | Não |
 
-### 4.3 Reutilizados como estão (nenhuma modificação)
+### 4.4 Compra (loja)
 
-- `WalletControl`/`CoinFlight` (exibição e animação de saldo),
-  `CoinWallet` (leitura via `balance()`), `Background.tscn` (levels),
-  sprites `buttons/back/*`, fonte press-start-2p, `InterfaceSounds`
-  (`pluck`/`select_sound`), padrão `StyleBoxFlat` de painel.
-- **Não duplicar:** nenhum novo leitor de `wallet.json`, nenhum cache de
-  saldo, nenhum "saldo local" na loja — a loja só instancia a pílula e chama
-  `refresh()` (que ela mesma já faz em `_ready`).
+```
+Card "Resistência" → botão COMPRAR (desabilitado se balance() < 50)
+  → PowerUpPurchase.buy(&"indestructible")     (D4: spend → add → credit se add falhar)
+  → true:  wallet.refresh(); wallet.play_balance_pop(); card.refresh() (contagem +1)
+  → false: hint transitório "Moedas insuficientes" (padrão de fade de levels.gd)
+```
 
-### 4.4 Componentes futuros (NÃO criar agora — fronteiras já definidas)
+### 4.5 Fase personalizada
 
-| Componente (etapa futura) | Responsabilidade |
+Painel não montado/visível (D6 camada 1) → nenhuma interação possível; handler tem a
+guarda extra (camada 2); inventário intocado porque `consume()` só é chamado no passo 5
+do fluxo 4.1, sempre atrás das guards.
+
+---
+
+## 5. Estados, sincronização e persistência
+
+- **"Já ativado na fase":** `_powerup_resistance_active` (instância de `game.gd`) —
+  fonte única; o painel apenas espelha via `set_activated()`.
+- **"Todos os disparos recebem efeito":** loop no grupo `"bullets"` no momento da
+  ativação + hook `bullet_fired` para os futuros (fluxo 4.1/4.2).
+- **Anti-duplicação:** guards 4 e 5 do fluxo 4.1 + consumo único transacional + flag não
+  static. Sincronização lógico↔visual: o painel só muda para "usado" **depois** que
+  `consume()` retornou `true`.
+- **Reset:** `_reset_powerup_state()` (flag false + `panel.refresh()` com
+  `set_activated` limpo) chamado nos 3 pontos de rebuild (D5/D10).
+- **Persistência:** só o inventário persiste (`user://powerups.json`). Saldo fica em
+  `wallet.json` (dono: `CoinWallet`). Nenhum outro arquivo lê esses `.json`.
+- **Reset da home:** mantém `powerups.json` (compras não se perdem; ver §3.4).
+- **Falha de escrita:** `add`/`spend` retornam `false` sem estado parcial (protocolo
+  atômico) e a transação compensa (D4).
+
+---
+
+## 6. Efeito visual
+
+- Ícone: `assets/sprite/powerups/indestructible/icon.jpeg` (slots do painel + card da loja).
+- Bala protegida: `assets/sprite/powerups/indestructible/ball.png` no `$Sprite2D` via
+  `enable_resistance()` — vale para **todas** as balas do grupo, novas e existentes.
+- **Cuidado medido (não assumir):** o sprite original é `assets/sprite/cannon/ball.png`
+  com `Sprite2D.scale=0.375` (`bullet.tscn:18–20`) e `apply_cannon_scale()` cacheia
+  `_base_sprite_scale` na 1ª chamada (`bullet.gd:183–186`). O novo PNG é 1024×1024 —
+  **verificar as dimensões do original e ajustar a escala do nó apenas se o tamanho
+  renderizado divergir** (ajuste de 1 constante em `enable_resistance()`, validado por
+  screenshot, sem tocar no cache `_base_sprite_scale`).
+- Rastro (`BulletTrail`): **manter inalterado** nesta fase (escopo proporcional); o
+  trail já aceita cor por export se um enxerto visual for pedido depois.
+- Sem condição de encerramento na fase (D11): o visual "reverte" sozinho na próxima
+  fase com balas novas.
+- Feedback de ativação: pop `TRANS_BACK/EASE_OUT` no slot + `InterfaceSoundManager.
+  select_sound()`; expand/collapse com `pluck()`.
+
+---
+
+## 7. Interface no HUD — detalhes de construção
+
+### 7.1 Layout (canto superior esquerdo, sem sobreposição)
+
+```
+Hud (IGNORE)
+├─ PowerUpPanel   ← NOVO, anchor top-left, margem (24, 20)   [antes era do Info]
+│   ├─ Toggle     TextureButton 56×56: ícone PowerUps + seta ▶
+│   └─ Body (HBox, clip_contents)
+│       ├─ Slots (HBox, até 5 slots, largura animada)
+│       └─ Collapse TextureButton: seta ◀ (extremidade direita da lista)
+├─ Info (MarginContainer)  ← deslocado: offset_top 20 → ~96, bottom 130 → ~206
+└─ …
+```
+
+- Painel ocupa no máximo ~5×72 + 56 ≈ 420 px de largura — cabe na reserva à esquerda do
+  mundo (`WorldHitArea`/`WorldArea` terminam em `offset_right=-200`? Não: esses nós
+  cobrem a tela toda até a coluna direita; o painel fica **acima** deles na pilha do
+  `UILayer` e os botões consomem o toque antes do `_unhandled_input` de mira).
+- `Info` deslocado para baixo do painel (evita sobreposição com Fase/Pontos/Munição).
+  **Regressão visual a verificar por screenshot** (rótulos do HUD mudam de posição).
+- Topo-direito (Pause, Wallet) e coluna direita (Slider, Fire) — sem conflito.
+
+### 7.2 Comportamento
+
+- **Recolhido (estado padrão):** só o `Toggle` (ícone + seta ▶) — footprint mínimo
+  (regra "não ocupar espaço desnecessário").
+- **Expandir:** toque no `Toggle` (▶) → tween de largura do `Body` de 0 → largura
+  total, `TRANS_CUBIC/EASE_OUT`, ~0.25 s, `clip_contents=true`; slots surgem da
+  esquerda. **Recolher:** toque no `Toggle` (agora mostrando ◀/estado expandido) **ou**
+  no `Collapse` da extremidade direita — ambos fecham (regra do enunciado: o botão
+  inicial também recolhe).
+- **Slot:** ícone (36–40 px) + badge de quantidade + indicador de estado:
+  - **disponível:** ícone normal, quantidade "N";
+  - **zerado:** `modulate` 0.4 + quantidade "0", não clicável;
+  - **usado na fase:** overlay de check/borda + não clicável (após ativação);
+  - **selecionação/ativação:** pop de escala + som.
+- **Interação:** toque no slot disponível → emite `powerup_activated(id)` (o painel NÃO
+  valida nem consome — vê §4.1). Estado zerado não emite.
+- **Construção:** slots montadas em `_ready` a partir de `PowerUpCatalog.DEFINITIONS`
+  (máx. 5) — novo PowerUp = nova entrada, sem mexer na cena (D8).
+- **Mouse:** raiz `IGNORE`, botões/slots `STOP` (padrão `WalletControl`) — mira só
+  começa fora dos elementos interativos.
+- **Resolução:** anchors fixos no canto + `canvas_items/expand` do projeto; validar em
+  1280×720 e em janela de outra proporção (screenshot).
+- **Performance:** sem `_process` próprio; só tweens pontuais e refresh de rótulos.
+
+---
+
+## 8. Integração com a loja — detalhes
+
+- `shop.tscn`: adicionar `Content/Body/PowerUpList` (VBox) como irmão de `EmptyState`.
+- `shop.gd::_select_section` (`shop.gd:82–86`): em `Section.POWER_UPS` →
+  `EmptyState.hide(); PowerUpList.show()` (montar card do catálogo); demais seções →
+  comportamento atual intacto (empty state "EM BREVE").
+- **Card `powerup_card.tscn`** (padrão visual do `Content`, fundo/frames existentes):
+  - ícone `icon.jpeg`, título **"Resistência"**,
+  - descrição do catálogo ("Seus disparos atravessam ou ricocheteiam em obstáculos
+    destrutivos sem serem destruídos, durante toda a fase."),
+  - preço com ícone de moeda (`assets/sprite/coin/coin.png`) + **"50"**,
+  - contagem do inventário ("Disponível: N"),
+  - botão `COMPRAR` (`Button`, D9; desabilitado + estado visual quando
+    `balance() < 50`), hint transitório de saldo insuficiente.
+- Pós-compra: `wallet.refresh()` + `wallet.play_balance_pop()` (caminho já previsto) +
+  refresh da contagem do card; som `pluck()` no botão.
+- A pílula da carteira na loja e o fluxo de navegação existentes não mudam.
+
+---
+
+## 9. Estratégia de testes
+
+### 9.1 Novos (criar)
+
+| Teste | O que cobre |
 |---|---|
-| `components/systems/shop/shop_catalog.gd` (static) | Definições de produtos por seção: `id, section, title, desc, price_coins | iap_product_id, asset_path`. Fonte única de dados (padrão `MaterialRules`) |
-| `components/systems/shop/shop_ownership_store.gd` (static, `user://shop_owned.json`) | Itens adquiridos + flags (ex.: `ads_removed`); padrão `ScoreProgressStore` (versão, escrita atômica, monotonicidade) |
-| `components/systems/shop/shop_purchase_backend.gd` (RefCounted base) | Fronteira de compras reais: `purchase(id)`, `restore()`, sinais `purchase_completed/failed/canceled`. Hoje: `StubPurchaseBackend`; futuro: `GooglePlayBillingBackend` (addon) |
-| `components/ui/shop/product-card/ProductCard.tscn` + `.gd` | Card reutilizável: imagem, nome, descrição, preço (moeda ou R$), estados `owned/equippable/affordable/locked`, botão de compra |
-| `components/ui/shop/` (seções) | Cada seção futura vira um `Control` filho de `Body`; a tela só troca visibilidade |
+| `components/systems/powerups/tests/powerup_store_test.gd` | arquivo novo → 0; `add`/`count`/`counts`; `consume` decrementa; `consume` com 0 → `false` sem mudança; escrita atômica (`.bak` fallback); sanitização; caminhos injetados; limpeza pós-teste |
+| `components/systems/powerups/tests/powerup_purchase_test.gd` | saldo 0/49 → `false` e nada muda; saldo 50 → moedas 0 + inventário 1; **falha de escrita do store (path inválido) → `credit` devolve as 50 moedas**; idempotência de erro |
+| `components/gameplay/bullet/tests/resistance_test.gd` | com resistência: `del_bullet(true, …)` não mata; sem resistência: mata (baseline); **`del_bullet(..., false)` mata mesmo com resistência** (vitória/limpeza); `enable_resistance()` é idempotente e troca o sprite; integração com `SpikeObstacle` real (padrão `spike_impact_test.gd`): hit do espinho com resistência → bala viva, sem shards; sem resistência → estilhaça (regressão) |
+| `tests/probes/_probe_powerup_panel.gd` | expand/collapse alterna tamanho; slot zerado desabilitado; slot "usado" não emite; catálogo de 1 item monta 1 slot e reserva os 5; painel escondido quando `sandbox_mode` |
+| `tests/probes/_probe_shop_powerup.gd` | POWER-UPS mostra card (não "EM BREVE"); compra com saldo atualiza contagem + saldo da pílula; saldo baixo bloqueia |
+| `tests/probes/_probe_powerup_flow.gd` (E2E) | backup dos saves → comprar → entrar em fase → ativar (1 consumo) → bala existente protegida → disparo novo protegido → tentar ativar de novo (bloqueado) → retry (estado zera, sem consumo novo) → fase personalizada (painel invisível, inventário intacto) → restore |
+
+### 9.2 Regressão obrigatória (AGENTS.md §7)
+
+1. `--headless --path . --editor --quit` (import limpo, sem erros — inclui gerar os
+   `.import` dos assets novos na Fase 1).
+2. `--check-only --script` em **todos** os `.gd` alterados.
+3. Smoke headless: `game.tscn`, `shop.tscn`, `home.tscn` com `--quit-after 300`.
+4. Domínio de balas/obstáculos: `spike_impact_test`, `stone_impact_test`,
+   `floor_ricochet_test`, `shard_isolation_test`, `impact_route_probe`,
+   `black_hole_test`, `impact_text_test`, `impact_sound_test`.
+5. Domínio de economia: `coin_wallet_test`, `score_progress_store_test`,
+   `save_manager_test`, `_probe_shop_nav`, `_probe_wallet_layout`,
+   `_probe_wallet_reward`, `_probe_victory_coins`, `_probe_star_anim`,
+   `_probe_coin_flight`.
+6. Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem
+   tocar em `save.json` (e agora: sem tocar em `powerups.json`).
+7. Não mexemos em geração ⇒ fases 1–20 continuam bit-idênticas (rodar
+   `_probe_spike_baseline` só se algo de grade for tocado — não deve ser o caso).
+8. **Falhas conhecidas pré-existentes** (`grid_generator_test` exit 60, `builder_test`
+   exit 1, `material_rules_test` exit 1, UID do `Structure.tscn`): confirmar com
+   `git stash` + rerun antes de tratar como regressão nossa.
+
+### 9.3 Validação visual (janelada, opcional mas recomendada na Fase 4)
+
+Probe de screenshot estilo `_probe_wallet_screenshot` (janelado, PNG no temp): HUD com
+painel recolhido/expandido, slot zerado/usado, e layout do `Info` deslocado — confirma
+que nada sobrepõe em 1280×720 e em outra proporção.
 
 ---
 
-## 5. Fluxos de navegação
+## 10. Fases de implementação
 
-### 5.1 Home → Loja
+> Cada fase = 1 commit (código + probes/docs dela juntos). Caixa de conclusão em `[ ]`,
+> alterada para `[feito]` **somente** após implementação + testes + commit, com o hash
+> registrado. **Nenhuma fase está marcada nesta etapa de planejamento.**
 
-```
-home.tscn: VBox [Play, Levels, Shop(new)]
-Shop (TextureButton) pressed
-  → InterfaceSoundManager.pluck()
-  → get_tree().change_scene_to_file("res://screens/shop.tscn")
-```
-- `shop_button.gd` é cópia literal do padrão de `levels_button.gd`
-  (`const SHOP_SCENE := "res://screens/shop.tscn"`).
-- Posição: terceiro item do `VBox` (abaixo de Levels), `custom_minimum_size`
-  `Vector2(242,100)` (mesma largura da linha do menu; o banner ~1,77:1 é
-  centralizado pelo `KEEP_ASPECT_CENTERED` — conferir o enquadramento ao
-  implementar e ajustar para `Vector2(200,100)` se o respiro ficar ruim).
-- Anel de foco (gamepad/teclado), ajustar em `home.tscn`:
-  `Play.focus_neighbor_bottom = ../Shop`... na prática manter a cadeia
-  `Play ⇄ Levels ⇄ Shop` e `Shop.focus_neighbor_bottom = ../../Settings`,
-  `Settings.focus_neighbor_top = ../../Menu/VBox/Shop`.
-
-### 5.2 Loja → Home (retorno)
-
-- Botão `Header/Back/Home` (sprite `buttons/back/*`), em `shop.gd`:
-  ```gdscript
-  func _on_back_pressed() -> void:
-      InterfaceSoundManager.pluck()
-      get_tree().change_scene_to_file(HOME_SCENE)
-  ```
-  Idêntico a `settings.gd::_on_back_pressed`.
-
-### 5.3 Pílula → Loja na seção Moedas
-
-`WalletControl` (novo sinal):
-
-```gdscript
-signal shop_pressed          # novo; add_pressed continua como está
-
-# em Row (agora mouse_filter=0): gui_input/click → emitir
-func _on_row_gui_input(event: InputEvent) -> void:
-    if event is InputEventMouseButton and event.pressed \
-            and event.button_index == MOUSE_BUTTON_LEFT:
-        shop_pressed.emit()
-```
-(Alternativa equivalente aceitável: conectar `gui_input` do `Row` em
-`_ready` do próprio `WalletControl` — escolher a que ficar mais limpa, mas o
-sinal e o dono são sempre o `WalletControl`.)
-
-Consumidores:
-
-1. **`screens/home.gd` (novo):**
-   ```gdscript
-   const ShopScript := preload("res://screens/shop.gd")
-
-   func _on_wallet_shop_pressed() -> void:
-       InterfaceSoundManager.pluck()
-       ShopScript.requested_section = ShopScript.Section.COINS
-       get_tree().change_scene_to_file(ShopScript.SHOP_SCENE)
-   ```
-2. **`screens/shop.gd` (dentro da loja):** troca direto de aba, sem troca de
-   cena:
-   ```gdscript
-   func _on_wallet_shop_pressed() -> void:
-       InterfaceSoundManager.select_sound()
-       _select_section(Section.COINS)
-   ```
-3. **`screens/game.gd` (contexto de partida, pílula visível só na
-   recompensa):**
-   ```gdscript
-   func _on_wallet_shop_pressed() -> void:
-       get_tree().paused = false
-       get_tree().change_scene_to_file(ShopScript.SHOP_SCENE)
-   ```
-   A cena do jogo é liberada por inteiro (popup, `CoinFlight`, pílula) — nenhum
-   outro teardown é necessário; o retorno da loja é a home (D8).
-
-### 5.4 Consumo do `static requested_section` (garantia da especificação)
-
-```gdscript
-# shop.gd
-const HOME_SCENE := "res://screens/home.tscn"
-const SHOP_SCENE := "res://screens/shop.tscn"
-enum Section { SKINS, POWER_UPS, UPGRADES, COINS, NO_ADS }
-static var requested_section: Section = Section.SKINS   # padrão game.gd
-
-func _ready() -> void:
-    _wire_buttons()
-    _select_section(requested_section)   # aplica o pedido
-    requested_section = Section.SKINS    # reseta — próxima abertura normal = Skins
-```
-Como cada visita é uma instância nova de cena, **toda abertura pela pílula
-cai em Moedas independentemente da seção anterior** (D3), e uma eventual
-memória futura de "última seção visitada" não conflita (só o reset importa).
+- [ ] **Fase 1 — Preparação: assets e baseline**
+- [ ] **Fase 2 — Gerenciamento e inventário de PowerUps**
+- [ ] **Fase 3 — Efeito Indestrutível nos disparos**
+- [ ] **Fase 4 — Interface expansível de PowerUps no HUD**
+- [ ] **Fase 5 — Integração com a loja (compra por 50 moedas)**
+- [ ] **Fase 6 — Restrição de fases personalizadas e ciclo de vida**
+- [ ] **Fase 7 — Testes de integração, regressão e validação final**
 
 ---
 
-## 6. Integração com o sistema de moedas
+### Fase 1 — Preparação: assets e baseline
 
-- **Leitura:** só via pílula instanciada (`WalletControl` →
-  `CoinWallet.balance()`). A loja NÃO lê saldo diretamente, não guarda cópia,
-  não cria service paralelo.
-- **Exibição:** a instância na loja nasce com `reward_only=false` (default) →
-  sempre visível, `refresh()` já roda no `_ready` da pílula.
-- **Alteração de saldo:** **nada** nesta etapa. `CoinWallet.spend()` continua
-  sem chamador; `claim_victory` intocado; `wallet.json` intocado.
-- **Atualização futura de saldo na loja:** quando existir compra por moedas,
-  o fluxo será `CoinWallet.spend()` → sucesso → `wallet.refresh()` +
-  `play_balance_pop()` (API já existe). Se um dia houver sinal de saldo, o
-  lugar natural é `CoinWallet` (hoje estático sem signals — mudança futura,
-  fora do escopo).
-- **Reset:** `reset_button.gd` zera save/score/wallet como hoje. Itens
-  adquiridos futuros ficarão em `shop_owned.json`, que o Reset **não** tocará
-  (compras reais nunca são apagadas por reset de progresso) — regra a
-  documentar na etapa de compras.
+- **Objetivo:** assets do PowerUp importados e commitados; baseline de regressão conhecido.
+- **Arquivos:** `assets/sprite/powerups/indestructible/{icon.jpeg,ball.png}` + `.import`
+  gerados; nenhum `.gd`.
+- **Técnica:** `--headless --path . --editor --quit` (gera imports); `git add
+  assets/sprite/powerups`; rodar `coin_wallet_test` + `spike_impact_test` para registrar
+  o baseline verde; medir dimensões do `cannon/ball.png` original (insumo p/ §6).
+- **Dependências:** nenhuma.
+- **Testes:** import sem erros; domínio acima verde.
+- **Critérios:** `.import` existem, editor importa sem erro, baseline registrado.
+- **Commit:** `chore(assets): add indestructible powerup sprites`
 
----
+### Fase 2 — Gerenciamento e inventário de PowerUps
 
-## 7. Preparação para funcionalidades futuras
+- **Objetivo:** domínio `powerups` completo e testado (catálogo + inventário +
+  transação de compra), sem UI.
+- **Arquivos:** criar `components/systems/powerups/{powerup_catalog,powerup_store,
+  powerup_purchase}.gd` + `components/systems/powerups/tests/{powerup_store_test,
+  powerup_purchase_test}.gd`.
+- **Técnica:** seguir literalmente o padrão dos stores (§1.7) e D3/D4/D8; `credit()`
+  novo no `CoinWallet` (espelho de `spend`, com teste em `coin_wallet_test` — aceito
+  como micro-mudança de domínio de moedas, documentada no commit).
+- **Dependências:** Fase 1.
+- **Testes:** `powerup_store_test`, `powerup_purchase_test`, `coin_wallet_test` (novo
+  caso de `credit`), `--check-only` nos novos scripts.
+- **Critérios:** todos verdes; nenhuma tela alterada; schema conforme §5; escrita
+  atômica com fallback `.bak` comprovado no teste.
+- **Commit:** `feat(powerups): add powerup catalog inventory and purchase`
 
-### 7.1 Compras com moedas do jogo (skins, power-ups, melhorias)
+### Fase 3 — Efeito Indestrutível nos disparos
 
-Camada de dados nova, estática, isolada em `components/systems/shop/`:
+- **Objetivo:** bala sobrevive a destrutores com resistência; tudo o mais inalterado.
+- **Arquivos:** `components/gameplay/bullet/bullet.gd`,
+  `components/gameplay/target/target.gd`,
+  `components/gameplay/cannon/bullet_return_detector.gd`,
+  `screens/game.gd` (flag + `_reset_powerup_state` + hook `_on_bullet_fired` +
+  aplicação em loop do grupo; **sem painel ainda** — expor `_apply_resistance()` como
+  ponto de chamada futuro), novo `components/gameplay/bullet/tests/resistance_test.gd`.
+- **Técnica:** D1 (flag + `enable_resistance` + parâmetro `lethal`), D2 (3 chamadores),
+  D5 (flag de instância + reset nos pontos de rebuild), §6 (troca de sprite + ajuste de
+  escala medido).
+- **Dependências:** Fase 2 (só o catálogo é usado no preview de sprite — efeito em si
+  não depende do store; se preferir, o sprite pode ser referenciado direto do preload).
+- **Testes:** `resistance_test` novo; regressão `spike_impact_test`,
+  `stone_impact_test`, `floor_ricochet_test`, `shard_isolation_test`,
+  `impact_route_probe`, `black_hole_test`; smoke `game.tscn`.
+- **Critérios:** com resistência bala sobrevive ao espinho (sem shards); sem
+  resistência tudo idêntico ao baseline; vitória/derrota/cull continuam funcionando
+  (testado); `enable_resistance()` idempotente.
+- **Commit:** `feat(game): add indestructible resistance effect to bullets`
 
-- `ShopCatalog`: tabela pura de produtos (seção, id, nome, descrição,
-  `price_coins`, asset). Adicionar produto = adicionar entrada — **sem tocar
-  na tela** (a loja itera o catálogo da seção ativa).
-- `ShopOwnershipStore` (`user://shop_owned.json`): padrão idêntico a
-  `ScoreProgressStore` (versão, escrita atômica tmp→bak→rename, sanitização).
-- Fluxo de compra por moedas (futuro): valida saldo ≥ preço →
-  `CoinWallet.spend(price)` → (true) grava ownership → `wallet.refresh()` +
-  `play_balance_pop()` → card muda para estado "adquirido". **Toda validação
-  de saldo é do `CoinWallet`; a loja só orquestra.**
-- Power-ups consumíveis: o ownership store guarda inventário
-  (`{power_up_extra_shot: 2}`) — mesma store, tipos por conta; consumos no
-  gameplay futuros passam por ela.
+### Fase 4 — Interface expansível de PowerUps no HUD
 
-### 7.2 Compras com dinheiro real (moedas + remover anúncios)
+- **Objetivo:** painel recolhido/expandido no topo-esquerdo, funcional para ativar o
+  efeito da Fase 3, oculto em fase personalizada.
+- **Arquivos:** criar `components/ui/powerups/{powerup_panel.tscn,powerup_panel.gd,
+  powerup_slot.tscn}`; modificar `components/ui/hud/{hud.tscn,hud.gd}`,
+  `screens/game.gd` (conectar sinal → fluxo 4.1 completo, mostrar/esconder em
+  `_mount_def`/`_fail_load`); probes `_probe_powerup_panel.gd` (+ screenshot janelado
+  opcional).
+- **Técnica:** D7 (painel no HUD, sinal fino), §7 (layout, animação, estados, mouse),
+  D6 (guarda de sandbox no handler), som `pluck`/`select_sound` conforme §1.9.
+- **Dependências:** Fases 2 e 3.
+- **Testes:** `_probe_powerup_panel`; E2E parcial manual/headless do fluxo 4.1;
+  regressão de HUD: smoke `game.tscn`, `_probe_wallet_layout` (topo-direito intacto),
+  screenshot do `Info` deslocado.
+- **Critérios:** expand/collapse animado e com os 2 gatilhos de recolher; 5 slots
+  reservados, 1 ativo; estados zerado/usado corretos; ativação consome 1 unidade e protege
+  balas existentes + futuras; fase personalizada sem painel; mira não "vaza" através
+  dos botões.
+- **Commit:** `feat(ui): add expandable powerup panel to hud`
 
-Princípio: **a UI da loja nunca fala com a loja da plataforma.**
+### Fase 5 — Integração com a loja (compra por 50 moedas)
 
-```
-screens/shop.tscn / ProductCard (UI)
-        │  (sinais: buy_requested(product_id))
-        ▼
-ShopPurchaseService (componente futuro, orquestra)
-        │                      │
-        ▼                      ▼
-CoinWallet.grant()        ShopOwnershipStore.set_owned()
-(só p/ pacotes de moedas)  (ads_removed, itens)
-        ▲
-        │
-ShopPurchaseBackend (interface/RefCounted)
-   ├── StubPurchaseBackend        ← etapa atual (não existe ainda; nenhum código de compra agora)
-   └── GooglePlayBillingBackend   ← futuro, integração Android
-```
+- **Objetivo:** item comprável na aba POWER-UPS com preço 50, inventário e saldo
+  atualizados e persistidos.
+- **Arquivos:** `screens/shop.tscn`, `screens/shop.gd`, criar
+  `components/ui/shop/{powerup_card.tscn,powerup_card.gd}`, probe
+  `_probe_shop_powerup.gd`; (nada de `project.godot`).
+- **Técnica:** §8; transação via `PowerUpPurchase.buy` (D4); refresh `wallet.refresh() +
+  play_balance_pop()`; botão `Button` simples (D9); som `pluck()`.
+- **Dependências:** Fase 2 (e Fase 4 para ver a contagem refletir no HUD ao voltar).
+- **Testes:** `_probe_shop_powerup`, `powerup_purchase_test` (já verde, agora exercitado
+  pela UI em probe), `_probe_shop_nav` (outras abas inalteradas), smoke `shop.tscn`.
+- **Critérios:** compra com saldo ≥50 debita exatamente 50 e soma 1 unidade; saldo <50
+  bloqueado com feedback; falha de escrita reembolsa (unit); pós-compra atualiza card +
+  pílula + persistência (`powerups.json`/`wallet.json`); demais abas idênticas.
+- **Commit:** `feat(shop): add resistance powerup for sale`
 
-Requisitos da especificação × onde cabem:
+### Fase 6 — Restrição de fases personalizadas e ciclo de vida
 
-| Requisito | Ponto de extensão |
-|---|---|
-| Compra de pacotes de moedas | Catálogo marca `iap_product_id`; ao confirmar, backend → `CoinWallet.grant()` (API futura — ver §7.4) |
-| Compra única "remover anúncios" | Produto id `ads_removed` → `ShopOwnershipStore` (flag persistente; anúncios futuros consultam a store, não a UI) |
-| Validação/confirmação de transação | `ShopPurchaseBackend.purchase()` emite `purchase_completed(product_id, receipt)`; receipt validation server-side fica atrás do mesmo método |
-| Compra cancelada/malsucedida | Sinais `purchase_canceled` / `purchase_failed(reason)` → UI mostra estado de erro (o contrato de estados da §3 já prevê "indisponibilidade") |
-| Restauração de compras | `ShopPurchaseBackend.restore()` → reconcilia com `ShopOwnershipStore`; botão "Restaurar compras" na seção Moedas/NoAds |
-| Separação UI × processamento | Garantida pela fronteira `ShopPurchaseBackend` (§7.2) |
+- **Objetivo:** provar por teste as regras 4 do enunciado (guardas + transições), não
+  só por inspeção.
+- **Arquivos:** `screens/testsgd`/`tests/probes/_probe_powerup_flow.gd` (E2E completo);
+  ajustes pontuais em `screens/game.gd` se a prova encontrar vazamento.
+- **Técnica:** D6 (2 camadas), D5/D10 (reset nos rebuilds, sem reembolso, sem consumo
+  duplicado); probe com backup/restore dos saves reais (padrão `_probe_victory_coins`).
+- **Dependências:** Fases 2–5.
+- **Testes:** `_probe_powerup_flow` (comprar → ativar → protegido → duplicado bloqueado
+  → retry zera → derrota/vitória/saída sem consumo extra → personalizada sem painel e
+  inventário intacto); re-rodar probes de navegação sandbox
+  (`sandbox_core/nav/cycle_probe`) para garantir que o painel não vazou.
+- **Critérios:** todos os cenários do fluxo 4.3 cobertos e verdes; inventário idêntico
+  antes/depois de jogar fase personalizada.
+- **Commit:** `feat(game): gate powerups to campaign levels and reset per phase`
 
-**Não fazer nesta etapa:** nenhum addon de billing, nenhum mock de produto,
-nenhum botão de compra ativo.
+### Fase 7 — Testes de integração, regressão e validação final
 
-### 7.3 Anúncios
-
-Fora de escopo total por ora. Único preparo: a flag viverá em
-`ShopOwnershipStore` (`ads_removed`), nunca em `SettingsManager` (é compra,
-não preferência) e nunca em `save.json` (sobrevive a reset).
-
-### 7.4 Touch-points obrigatórios a revisar na etapa IAP (marcados aqui para não esquecer)
-
-1. **`CoinWallet.grant(amount, source)`** — hoje não existe meio de somar
-   moedas fora de `claim_victory`. Criar na etapa IAP (com fonte/audit no
-   `wallet.json`).
-2. **Invariante `coins == Σ levels[*].coins`** — quebraria com moedas de IAP.
-   A etapa IAP precisa evoluir o schema (`external_grants` somado ao total)
-   + migração `WALLET_VERSION 1→2`. **Não resolver agora.**
-3. **`reset_button.gd`** — passar a NÃO zerar (ou restaurar após zerar) a
-   store de compras.
-4. **`WalletControl` "+" (`add_pressed`)** — pode ser religado como atalho
-   para a seção Moedas; decisão de UX futura.
-
----
-
-## 8. Organização de arquivos
-
-### 8.1 Criar (esta etapa)
-
-```
-screens/shop.tscn                                  ← tela da loja
-screens/shop.gd                                    ← lógica da tela (enum, abas, static requested_section)
-screens/home.gd                                    ← wiring do wallet na home (arquivo novo, home hoje não tem script)
-components/ui/buttons/shop-button/ShopButton.tscn  ← botão da home (padrão TextureButton)
-components/ui/buttons/shop-button/shop_button.gd
-components/ui/buttons/shop-button/shop_button.gd.uid   (gerado pelo editor)
-tests/probes/_probe_shop_nav.gd                    ← probe temporário de navegação (convenção tests/probes/)
-```
-
-### 8.2 Modificar (esta etapa)
-
-```
-screens/home.tscn                        ← + ShopButton no VBox, + home.gd, foco do anel
-components/ui/wallet/wallet_control.gd   ← + signal shop_pressed, handler, docstring
-components/ui/wallet/WalletControl.tscn  ← Row mouse_filter 2 → 0
-screens/game.gd                          ← + conexão shop_pressed (teardown mínimo)
-AGENTS.md                                ← documentar a loja após implementação (pós-etapa)
-```
-
-### 8.3 Criar (etapas futuras — referência, não agora)
-
-```
-components/systems/shop/shop_catalog.gd
-components/systems/shop/shop_ownership_store.gd
-components/systems/shop/shop_purchase_backend.gd   (+ stub + google_play_billing)
-components/ui/shop/product-card/ProductCard.tscn|.gd
-user://shop_owned.json   (gerado em runtime)
-```
-
-### 8.4 Explicitamente fora de escopo
-
-`project.godot` (sem novos autoloads), `export_presets.cfg`,
-`default_bus_layout.tres`, `CoinWallet`/`wallet.json`, `SaveManager`,
-`SettingsManager`, `ScoreProgressStore`, qualquer cena de gameplay.
+- **Objetivo:** bateria completa do §9.2 verde + documentação atualizada.
+- **Arquivos:** eventuais correções; `AGENTS.md` (novo domínio em §3, regra de PowerUps
+  e caminho `user://powerups.json` em §5, validações novas em §7); `docs/PLAN.md`
+  (marcar todas as fases `[feito]` + hashes).
+- **Dependências:** Fases 1–6.
+- **Testes:** item a item do §9.2 (import, `--check-only` em todos os alterados, smokes,
+  domínio de balas, economia, sandbox, falhas conhecidas via stash).
+- **Critérios:** zero regressão nova; todas as caixas `[feito]` com hash; `AGENTS.md`
+  reflete o sistema real.
+- **Commits:** `test(powerups): cover resistance flow end to end` (+ `docs(agents):
+  document powerup domain and validations` se o update do AGENTS.md for separado).
 
 ---
 
-## 9. Etapas de implementação (ordem executável)
+## 11. Padrão de commits (resumo)
 
-1. [feito] **Importar os sprites da loja:** rodar o editor uma vez em headless para
-   gerar `assets/sprite/buttons/store/*.png.import`:
-   `cmd /c "`"C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`" --headless --path . --editor --quit > %TEMP%\out.txt 2>&1"` e
-   conferir `$LASTEXITCODE` (comando do AGENTS §2).
-2. [feito] **`ShopButton`** (`components/ui/buttons/shop-button/`): cena + script
-   copiando o padrão de `levels_button.gd` (sprites `store/*`, `SHOP_SCENE`,
-   `pluck()`).
-3. [feito] **Esqueleto da tela** `screens/shop.tscn` + `shop.gd`: Background, Dim,
-   Header (Back + "VOLTAR" + Title "LOJA"), pílula `WalletControl` instanciada
-   (sem overrides), `_on_back_pressed` → home.
-4. [feito] **Abas + seções:** `Tabs` com os 5 botões `toggle_mode` + `ButtonGroup`,
-   estilos `StyleBoxFlat` (§3.2), `_select_section()` aplicando
-   `SectionTitle`/`EmptyHint` do mapa de copy (§3.3).
-5. [feito] **Painel de conteúdo:** `Content` com moldura dupla + `EmptyState`.
-6. [feito] **`static requested_section`** consumido/resetado em `_ready` (§5.4).
-7. [feito] **`WalletControl`:** `signal shop_pressed` + `Row.mouse_filter=0` +
-   emissão (§5.3); atualizar docstring.
-8. [feito] **`screens/home.gd` + `home.tscn`:** instanciar `ShopButton` no `VBox`,
-   ligar `wallet.shop_pressed`, ajustar `focus_neighbor_*` (§5.1).
-9. [feito] **`screens/game.gd`:** conectar `wallet.shop_pressed` com teardown mínimo
-   (§5.3, item 3).
-10. [feito] **Probe de navegação** `tests/probes/_probe_shop_nav.gd` (padrão de
-    `screens/tests/sandbox_nav_probe.gd`): home → loja (seção Skins) → home;
-    home → pílula → loja (seção Moedas) → home; loja → pílula → troca para
-    Moedas sem trocar de cena.
-11. **Validações (AGENTS §7):**
-    - `--headless --editor --quit` limpo (import dos novos sprites);
-    - `--check-only --script` em `shop.gd`, `home.gd`, `shop_button.gd`,
-      `wallet_control.gd`, `game.gd`;
-    - smoke headless da home e da loja (`--quit-after 300`);
-    - regressão do domínio de moedas: `coin_wallet_test`,
-      `_probe_wallet_layout`, `_probe_wallet_reward` (nada deve mudar);
-    - verificação visual janelada: `_probe_wallet_screenshot` + inspeção da
-      loja (1280×720 e proporção 20:9).
-12. **Pós-implementação:** atualizar `AGENTS.md` (estrutura, fluxo de
-    navegação, §5.9 p/ pílula) — como manda o §8.12 do próprio AGENTS.
+- Formato: `type(scope): frase imperativa em inglês, minúsculo, sem ponto`
+  (AGENTS.md §6). Escopos previstos: `assets`, `powerups`, `game`, `ui`, `shop`,
+  `test`, `probes`, `docs`, `agents`.
+- 1 commit por fase; código + probes + docs da mesma fase juntos; corpo em bullets em
+  inglês quando multiarquivo.
+- Exemplos já definidos nas fases acima.
 
----
+## 12. Notas e decisões registradas para o futuro
 
-## 10. Critérios de aceitação (etapa atual)
-
-1. `screens/shop.tscn` abre a partir do novo botão da home e do retorno
-   `VOLTAR` leva à home, com `InterfaceSoundManager.pluck()` em ambos.
-2. As 5 seções existem como abas, com exatamente uma ativa por vez
-   (ButtonGroup), troca imediata de `SectionTitle` + `EmptyHint`, e estilo
-   ativo/inativo coerente com a paleta neon (sem "tela vazia de protótipo":
-   título, moldura dupla, pílula e copy de status presentes).
-3. A pílula de saldo aparece na loja, com saldo atual correto (lido do
-   `CoinWallet`), sem alteração de comportamento em `home.tscn`/`game.tscn`
-   além do novo sinal.
-4. Clicar na pílula **na home** abre a loja já na seção **Moedas** —
-   independentemente da última seção visitada (provado pelo probe).
-5. Clicar na pílula **dentro da loja** alterna para **Moedas** sem trocar de
-   cena.
-6. Clicar na pílula **na partida** (durante a recompensa) abre a loja sem
-   deixar o jogo pausado nem causar erro de cena liberada.
-7. Abrir pelo botão da home cai em **Skins** (seção padrão) sempre.
-8. Nenhum produto, preço, nome de item ou valor de moedas fictício aparece em
-   código ou UI (só copy de status "em preparação/EM BREVE").
-9. `wallet.json`, `save.json`, `settings.json`, `score_progress.json` com
-   bytes idênticos antes/depois de navegar pela loja (probe/não-leitura).
-10. `CoinWallet` sem nenhuma alteração; `spend()` continua sem chamador; não
-    existe segundo leitor/escritor de saldo.
-11. Validações do §9.11 executadas sem erros novos (probes de moedas
-    inalterados).
-12. Layout funciona em 1280×720 e em proporção 20:9 (abas não estouram,
-    alvos de toque ≥ 48px, nada encosta na pílula/`VOLTAR`).
-13. Nenhum arquivo fora do escopo §8.2 foi modificado.
+- Reset da home **não** zera `powerups.json` (compras são permanentes; coerente com a
+  decisão do plano anterior da loja de não incluir posse em `shop_owned.json` no reset).
+- `CoinWallet.credit()` será a única nova função de moedas (reembolso compensatório);
+  se surgir mais uso, reconsiderar sinal `balance_changed` estático (hoje inexistente).
+- PowerUp #2+: entrada no catálogo + efeito (se houver) + slot automática. Se o efeito
+  não for "proteger bala", avaliar na época se o parâmetro `lethal` é suficiente — não
+  antecipar abstração agora.
+- Laser continua fora de escopo; quando existir, basta seu `hit()` chamar
+  `del_bullet(...)` (default `lethal=true`) — comportamento correto automático.
+- Áudio do PowerUp (SFX de ativação próprio) não existe nos assets → usar
+  `InterfaceSoundManager` existente; se quiser SFX exclusivo, é pedido de asset.
