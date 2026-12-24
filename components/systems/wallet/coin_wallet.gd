@@ -1,7 +1,7 @@
 class_name CoinWallet
 extends RefCounted
-## Carteira de moedas do jogador: saldo, recompensas por fase e débito
-## futuro (loja — fora do escopo atual).
+## Carteira de moedas do jogador: saldo, recompensas por fase, débito
+## (compras) e estorno (reembolso compensatório de PowerUps).
 ##
 ## Arquivo: `user://wallet.json` (JSON, mesmo protocolo atômico do
 ## ScoreProgressStore: tmp → bak → rename). Dados puros, sem Nodes —
@@ -87,9 +87,8 @@ static func coins_for_victory(prior_stars: int, has_claimed: bool, stars: int) -
 	return total
 
 
-## Débito para a futura loja (nenhum chamador hoje — compras fora do
-## escopo). Retorna false sem alterar nada quando o valor é inválido ou o
-## saldo é insuficiente.
+## Débito de compra (PowerUpPurchase.buy). Retorna false sem alterar
+## nada quando o valor é inválido ou o saldo é insuficiente.
 static func spend(amount: int, path: String = WALLET_PATH, score_path: String = "") -> bool:
 	if amount <= 0:
 		return false
@@ -98,6 +97,19 @@ static func spend(amount: int, path: String = WALLET_PATH, score_path: String = 
 	if coins < amount:
 		return false
 	return _write(path, {"coins": coins - amount, "levels": state["levels"]})
+
+
+## Estorno/reembolso — espelho de `spend`. Usado pela transação de
+## PowerUps (PowerUpPurchase) quando o débito foi bem-sucedido mas a
+## gravação do inventário falhou: devolve as moedas para nunca haver
+## "moeda debitada sem item". Retorna false sem alterar nada quando o
+## valor é inválido ou a escrita falha.
+static func credit(amount: int, path: String = WALLET_PATH, score_path: String = "") -> bool:
+	if amount <= 0:
+		return false
+	var state := load_wallet(path, score_path)
+	var coins := int(state["coins"])
+	return _write(path, {"coins": coins + amount, "levels": state["levels"]})
 
 
 ## Zera saldo e histórico (botão Reset da home, junto com SaveManager e

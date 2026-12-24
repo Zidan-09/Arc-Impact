@@ -32,6 +32,7 @@ func _init() -> void:
 	_test_write_failure()
 	_test_migration()
 	_test_spend()
+	_test_credit()
 	_test_reset()
 	_test_corrupt_file()
 	_test_level_guard()
@@ -137,6 +138,23 @@ func _test_spend() -> void:
 	_check(Wallet.balance(PATH, SCORE_PATH) == 20, "spend: saldo intacto após recusa")
 	_check(not Wallet.spend(0, PATH, SCORE_PATH), "spend: zero recusa")
 	_check(not Wallet.spend(-5, PATH, SCORE_PATH), "spend: negativo recusa")
+
+
+func _test_credit() -> void:
+	_check(Wallet.reset(PATH), "credit: reset")
+	_check(not Wallet.credit(0, PATH, SCORE_PATH), "credit: zero recusa")
+	_check(not Wallet.credit(-5, PATH, SCORE_PATH), "credit: negativo recusa")
+	_check(Wallet.credit(50, PATH, SCORE_PATH), "credit: reembolso válido")
+	_check(Wallet.balance(PATH, SCORE_PATH) == 50, "credit: saldo 50 após estorno")
+	var levels: Dictionary = Wallet.load_wallet(PATH, SCORE_PATH)["levels"]
+	_check(levels.is_empty(), "credit: histórico preservado (vazio)")
+	# Espelho do spend: débito seguido de estorno restaura o saldo exato
+	# (é o caminho do reembolso compensatório de PowerUpPurchase).
+	_check(Wallet.reset(PATH), "credit: reset p/ ciclo espelho")
+	_check(Wallet.claim_victory(8, 3, PATH, SCORE_PATH) == 50, "credit: seed 50 via vitória")
+	_check(Wallet.spend(30, PATH, SCORE_PATH), "credit: débito p/ teste")
+	_check(Wallet.credit(30, PATH, SCORE_PATH), "credit: estorno p/ teste")
+	_check(Wallet.balance(PATH, SCORE_PATH) == 50, "credit: saldo restaurado ao centavo")
 
 
 func _test_reset() -> void:
