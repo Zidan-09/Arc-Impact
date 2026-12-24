@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://b5hbfx8760rd3" path="res://components/ui/buttons/fire-button/fireButton.tscn" id="2_w10xe"]
 [ext_resource type="Script" uid="uid://bbxpspw35j74a" path="res://components/ui/hud/hud.gd" id="3_hud"]
 [ext_resource type="PackedScene" uid="uid://byv27thwp3iq4" path="res://components/ui/buttons/pause-button/PauseButton.tscn" id="4_sv0wr"]
+[ext_resource type="PackedScene" path="res://components/ui/powerups/powerup_panel.tscn" id="5_pup"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_sv0wr"]
 font_size = 25
@@ -29,8 +30,9 @@ script = ExtResource("3_hud")
 
 [node name="Info" type="MarginContainer" parent="." unique_id=1480317829]
 layout_mode = 1
+offset_top = 76.0
 offset_right = 320.0
-offset_bottom = 130.0
+offset_bottom = 206.0
 mouse_filter = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 20
@@ -113,3 +115,6 @@ offset_right = 440.0
 offset_bottom = 525.0
 grow_horizontal = 0
 scale = Vector2(0.1, 0.1)
+
+[node name="PowerUpPanel" parent="." instance=ExtResource("5_pup")]
+layout_mode = 1

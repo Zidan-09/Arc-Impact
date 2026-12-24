@@ -1,0 +1,108 @@
+[gd_scene format=3 uid="uid://dpoweruppanel1"]
+
+[ext_resource type="Script" path="res://components/ui/powerups/powerup_panel.gd" id="1_panel"]
+[ext_resource type="Texture2D" path="res://assets/sprite/powerups/indestructible/icon.jpeg" id="2_icon"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/inactive_back.png" id="3_back"]
+[ext_resource type="Texture2D" path="res://assets/sprite/buttons/back/active_back.png" id="4_back_active"]
+
+[sub_resource type="StyleBoxFlat" id="toggle_normal"]
+bg_color = Color(0.13725491, 0.13725491, 0.28627452, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.41176471, 0.21568628, 0.54901963, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="toggle_hover"]
+bg_color = Color(0.18039216, 0.17254902, 0.35294119, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.63137257, 0.41176471, 0.78431374, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="toggle_pressed"]
+bg_color = Color(0.10196078, 0.10196078, 0.21960784, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.41176471, 0.21568628, 0.54901963, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="PowerUpPanel" type="Control"]
+layout_mode = 3
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 540.0
+offset_bottom = 76.0
+mouse_filter = 2
+script = ExtResource("1_panel")
+
+[node name="Toggle" type="Button" parent="."]
+layout_mode = 1
+offset_right = 72.0
+offset_bottom = 56.0
+focus_mode = 0
+mouse_filter = 0
+theme_override_styles/normal = SubResource("toggle_normal")
+theme_override_styles/hover = SubResource("toggle_hover")
+theme_override_styles/pressed = SubResource("toggle_pressed")
+
+[node name="Icon" type="TextureRect" parent="Toggle"]
+layout_mode = 1
+offset_right = 56.0
+offset_bottom = 56.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("2_icon")
+
+[node name="Arrow" type="Polygon2D" parent="Toggle"]
+position = Vector2(63, 28)
+color = Color(0.90196079, 0.86274511, 0.96078431, 1)
+polygon = PackedVector2Array(-7, -14, 7, 0, -7, 14)
+
+[node name="Body" type="Control" parent="."]
+layout_mode = 1
+offset_left = 80.0
+offset_top = 0.0
+offset_right = 80.0
+offset_bottom = 56.0
+mouse_filter = 2
+clip_contents = true
+
+[node name="Row" type="HBoxContainer" parent="Body"]
+layout_mode = 1
+offset_top = 0.0
+offset_right = 132.0
+offset_bottom = 56.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Slots" type="HBoxContainer" parent="Body/Row"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Collapse" type="TextureButton" parent="Body/Row"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+texture_normal = ExtResource("3_back")
+texture_pressed = ExtResource("4_back_active")
+ignore_texture_size = true
+stretch_mode = 5
+tooltip_text = "Recolher"

@@ -11,6 +11,7 @@ const ScoreProfileScript := preload("res://components/systems/score/score_profil
 const ScoreProfileFactoryScript := preload("res://components/systems/score/score_profile_factory.gd")
 const ScoreProgressStoreScript := preload("res://components/systems/score/score_progress_store.gd")
 const CoinWalletScript := preload("res://components/systems/wallet/coin_wallet.gd")
+const PowerUpStoreScript := preload("res://components/systems/powerups/powerup_store.gd")
 
 ## Grupos transitórios da fase: projéteis, rastros, shards e onomatopeias
 ## de impacto. Nenhum pode sobreviver à troca de fase — uma bala/shard
@@ -136,6 +137,10 @@ func _ready() -> void:
 	# Pílula visível só durante a recompensa: toque abre a loja (§5.3).
 	wallet.shop_pressed.connect(_on_wallet_shop_pressed)
 	hud.pause_pressed.connect(_on_pause_pressed)
+	# Ativação de PowerUp: o HUD só encaminha o sinal — as guards, o
+	# consumo e a aplicação ficam no handler abaixo, que é o dono do
+	# estado da fase (docs/PLAN.md fluxo 4.1 / D7).
+	hud.powerup_activated.connect(_on_powerup_activated)
 	builder = LevelBuilder.new()
 	add_child(builder)
 	# Progresso persistente antes da primeira geração: evita gerar a
@@ -320,6 +325,13 @@ func _mount_def(def: LevelDefinition, new_level_number: int, is_sandbox: bool) -
 	else:
 		hud.set_level(level_number)
 	hud.set_ammo(ammo_total, ammo_left)
+	# Painel de PowerUps: campanha mostra, fase personalizada esconde
+	# (D6 camada 1 — o handler de ativação re-verifica o critério na
+	# camada 2). Releitura do inventário na fonte única antes da
+	# revelação: a contagem exibida nunca é cópia velha.
+	hud.set_powerup_panel_visible(not is_sandbox)
+	if not is_sandbox:
+		hud.refresh_powerups()
 	# Revelação: SÓ começa depois que tudo acima concluiu. O fade é só
 	# a animação de saída — nenhum timer artificial segura a partida;
 	# se o carregamento demorar, o véu opaco espera até aqui.
@@ -349,6 +361,9 @@ func _fail_load() -> void:
 	_loading = false
 	game_over = true
 	_reset_powerup_state()
+	# Sem fase montada não há PowerUp a usar; o próximo _mount_def
+	# (retry) volta a mostrar o painel conforme o contexto.
+	hud.set_powerup_panel_visible(false)
 	hud.set_level(level_number)
 	hud.set_ammo(0, 0)
 	await _veil_fade_to(0.0, VEIL_REVEAL_TIME)
@@ -511,13 +526,48 @@ func _on_bullet_fired(bullet: Bullet) -> void:
 		bullet.enable_resistance()
 
 
-## Zera o estado de PowerUps da fase atual: flag desligada (o espelho
-## visual do painel é atualizado aqui também — ver Fase 4) e nenhuma
-## unidade é reembolsada: o consumo já feito é definitivo, o jogador
-## pode ativar de novo na nova tentativa consumindo OUTRA unidade
-## (ativação deliberada, não duplicação — docs/PLAN.md D5/D10).
+## Zera o estado de PowerUps da fase atual: flag desligada + espelho
+## visual limpo (slots sem "usado", inventário relido — D5/D10) e
+## nenhuma unidade é reembolsada: o consumo já feito é definitivo, o
+## jogador pode ativar de novo na nova tentativa consumindo OUTRA
+## unidade (ativação deliberada, não duplicação — docs/PLAN.md D5/D10).
 func _reset_powerup_state() -> void:
 	_powerup_resistance_active = false
+	if is_instance_valid(hud):
+		hud.reset_powerups()
+
+
+## Fluxo de ativação completo (docs/PLAN.md 4.1): o painel emite sem
+## validar — todas as guards e o consumo moram aqui. Cada guard cobre
+## um vazamento distinto: sandbox, transição/pré-revelação, fim de
+## partida, re-ativação e desync de inventário.
+func _on_powerup_activated(id: StringName) -> void:
+	# 1. Fase personalizada nunca consume (D6 camada 2 — defesa em
+	#    profundidade: a camada 1 já esconde o painel em _mount_def).
+	if sandbox_mode and sandbox_def != null:
+		return
+	# 2. Só com a fase pronta, sem carregamento e sem pausa.
+	if load_state != LoadState.READY or _loading or _is_paused:
+		return
+	# 3. Partida já decidida (derrota/vitória): popup cobre a UI.
+	if game_over or won:
+		return
+	# 4. Anti-duplicação: uma ativação por fase. O estado é o flag de
+	#    instância — sem static, nada sobrevive à troca de cena.
+	if _powerup_resistance_active:
+		return
+	# 5. Consumo transacional: false = sem unidade OU falha de escrita
+	#    (nenhum estado parcial). Só re-sincroniza o painel com o
+	#    inventário real — desync defensivo, nada é aplicado.
+	if not PowerUpStoreScript.consume(id):
+		hud.refresh_powerups()
+		return
+	# 6-8. Só DEPOIS do consumo confirmado: flag ligada, balas já
+	#       vivas protegidas (as futuras herdam pelo hook
+	#       _on_bullet_fired) e slot no estado "usado" (pop + som).
+	_powerup_resistance_active = true
+	_apply_resistance()
+	hud.set_powerup_activated(id)
 
 
 ## Aplica a proteção a TODAS as balas já vivas do grupo — chamado no
