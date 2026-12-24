@@ -36,6 +36,22 @@ signal ricochet_confirmed(bullet: Bullet, surface: Node, surface_kind: StringNam
 
 var is_broken: bool = false
 
+## PowerUp "Resistência (Indestrutível)" ativo nesta bala (docs/PLAN.md
+## D1): quando ligado, `del_bullet(lethal=true)` NÃO destrói o projétil.
+## O guard mora no ponto ÚNICO de destruição, então cobre o espinho hoje
+## e qualquer obstáculo destrutor futuro (ex.: laser) sem exceção
+## duplicada por obstáculo. Ligado por game.gd na ativação do PowerUp e
+## em cada disparo novo via `bullet_fired`; não há desativação dentro da
+## fase (D11) — as balas da próxima fase nascem limpas porque
+## TRANSIENT_GROUPS remove as anteriores.
+var resistance_active := false
+
+## Sprite da bala protegida (1024×1024; o original `cannon/ball.png` é
+## 500×500 com `Sprite2D.scale = 0.375`). `enable_resistance()` compensa
+## a diferença de resolução pela razão entre as texturas, preservando o
+## tamanho renderizado do calibre.
+const RESISTANT_SPRITE := preload("res://assets/sprite/powerups/indestructible/ball.png")
+
 # Base capturada na primeira chamada (valor do bullet.tscn).
 # Guardada para que apply_cannon_scale() nunca acumule fator.
 var _base_body_radius: float = -1.0
@@ -163,6 +179,28 @@ func _ready() -> void:
 	trail.follow_target = self
 	trail.add_to_group("bullet_trails")
 	get_parent().add_child(trail)
+
+
+## Liga a proteção Indestrutível na bala e troca o sprite. Idempotente:
+## a segunda chamada é no-op — sem troca repetida e sem escala
+## acumulada (mesmo cuidado do cache `_base_sprite_scale`).
+## Ordem de produção: `Cannon.shoot()` chama `apply_cannon_scale()`
+## ANTES de emitir `bullet_fired`, e é esse sinal que dispara a
+## proteção, então a escala do canhão já está resolvida aqui (não há
+## janela de frame sem proteção). O tamanho renderizado é preservado
+## pela RAZÃO entre as texturas — sem tocar no cache da escala-base.
+func enable_resistance() -> void:
+	if resistance_active:
+		return
+	resistance_active = true
+	var sprite := $Sprite2D as Sprite2D
+	var old_size := sprite.texture.get_size() if sprite.texture != null else Vector2.ZERO
+	sprite.texture = RESISTANT_SPRITE
+	var new_size := sprite.texture.get_size()
+	# Renderizado = textura × escala: mantém o calibre exatamente como
+	# antes (0.375 × 500 = 187.5 px de largura na escala do canhão).
+	if old_size.x > 0.0 and new_size.x > 0.0:
+		sprite.scale *= old_size.x / new_size.x
 
 
 ## Ajusta o tamanho do bullet na mesma proporção do canhão.
@@ -760,8 +798,20 @@ func _on_body_entered(body: Node) -> void:
 ## (`BallShard`) no ponto de impacto — hoje usado só pelo esinho
 ## (`SpikeObstacle.hit`); absorção pelo alvo, retorno ao canhão e
 ## descarte fora da fase NÃO quebram a bola em pedaços.
-func del_bullet(shatter: bool = false, impact_position: Vector2 = Vector2.INF):
+##
+## `lethal` (default true) marca a destruição de GAMEPLAY — caminho que
+## a Resistência bloqueia. Os caminhos de limpeza/vitória passam
+## `lethal = false` explicitamente (D2): alvo (`target_hit` já emitido),
+## retorno ao cano e descarte fora da fase. Sem isso o PowerUp manteria
+## a bala viva após a vitória, presa no cano ou caindo para sempre
+## (soft-lock: a derrota espera o grupo `bullets` esvaziar).
+func del_bullet(shatter: bool = false, impact_position: Vector2 = Vector2.INF, lethal: bool = true):
 	if is_broken:
+		return
+	if lethal and resistance_active:
+		# Destruição letal bloqueada: a bala segue. O obstáculo já foi
+		# comunicado pelo roteador (feedback de impacto permanece), o
+		# espinho sobrevive e nenhum shard nasce — só a bala passa.
 		return
 
 	is_broken = true

@@ -86,8 +86,11 @@ func _on_absorption_area_body_entered(body: Node2D) -> void:
 ## `del_bullet()` marca `is_broken` — zera `_physics_process` e
 ## `_route_hit` dela — e faz `queue_free()`, então ela sai da árvore no
 ## mesmo frame e deixa de colidir/interagir com qualquer coisa.
+## `lethal = false` (D2): a absorção é VITÓRIA, não destruição — com o
+## PowerUp Resistência ativo a bala precisa ser removida mesmo assim
+## (senão ela seguiria voando depois do alvo fechar a fase).
 func _absorb(bullet: Bullet) -> void:
 	if not is_instance_valid(bullet) or bullet.is_broken:
 		return
 	target_hit.emit(bullet)
-	bullet.del_bullet()
+	bullet.del_bullet(false, Vector2.INF, false)

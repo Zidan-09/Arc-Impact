@@ -87,6 +87,11 @@ var _end_timer := 0.0
 var _is_paused := false
 var _dragging_angle := false
 var _panning := false
+## PowerUp "Resistência" ativo na fase atual. Variável de INSTÂNCIA
+## (não static): destruída junto com a cena na troca de tela e zerada
+## em todos os pontos de rebuild, então é impossível vazar estado entre
+## fases ou consumir duas vezes por transição (docs/PLAN.md D5/D10).
+var _powerup_resistance_active := false
 # Pivô do gesto atual (posição onde o toque/clique começou). Usado só no
 # modo ARC (semicírculo): o giro do dedo ao redor deste ponto vira o delta
 # do canhão via SettingsManager.aim_delta_arc().
@@ -176,6 +181,7 @@ func load_level(seed_value: int, new_level_number: int) -> void:
 	level_number = new_level_number
 	current_seed = seed_value
 	victory_popup.visible = false
+	_reset_powerup_state()
 	# Cada fase começa com o botão liberado: um cooldown da fase anterior
 	# (retry/next logo após o último tiro) não pode travar o início.
 	fire_button.reset_cooldown()
@@ -342,6 +348,7 @@ func _fail_load() -> void:
 	load_state = LoadState.FAILED
 	_loading = false
 	game_over = true
+	_reset_powerup_state()
 	hud.set_level(level_number)
 	hud.set_ammo(0, 0)
 	await _veil_fade_to(0.0, VEIL_REVEAL_TIME)
@@ -449,7 +456,11 @@ func _cull_fallen_bullets() -> void:
 	for node in get_tree().get_nodes_in_group("bullets"):
 		if node is Node2D and (node as Node2D).global_position.y > kill_y:
 			if node.has_method("del_bullet"):
-				node.call("del_bullet")
+				# Limpeza, não destruição de gameplay: `lethal = false`
+				# (D2) descarta a bala mesmo com Resistência ativa —
+				# sem isso ela cairia para sempre e a derrota (que
+				# espera o grupo `bullets` esvaziar) causaria soft-lock.
+				node.call("del_bullet", false, Vector2.INF, false)
 
 
 func _on_target_hit(_body: Bullet) -> void:
@@ -492,6 +503,33 @@ func _defeat() -> void:
 func _on_bullet_fired(bullet: Bullet) -> void:
 	if score_tracker != null and is_instance_valid(bullet):
 		bullet.ricochet_confirmed.connect(_on_bullet_ricochet)
+	# Proteção herdada por TODO disparo novo enquanto o PowerUp estiver
+	# ativo na fase. `bullet_fired` é emitido logo após o add_child e
+	# ANTES de `linear_velocity` ser aplicada (cannon.shoot), então não
+	# existe janela de frame em que a bala nasce sem proteção.
+	if _powerup_resistance_active and is_instance_valid(bullet):
+		bullet.enable_resistance()
+
+
+## Zera o estado de PowerUps da fase atual: flag desligada (o espelho
+## visual do painel é atualizado aqui também — ver Fase 4) e nenhuma
+## unidade é reembolsada: o consumo já feito é definitivo, o jogador
+## pode ativar de novo na nova tentativa consumindo OUTRA unidade
+## (ativação deliberada, não duplicação — docs/PLAN.md D5/D10).
+func _reset_powerup_state() -> void:
+	_powerup_resistance_active = false
+
+
+## Aplica a proteção a TODAS as balas já vivas do grupo — chamado no
+## momento da ativação (balas existentes); as futuras herdam pelo hook
+## em `_on_bullet_fired`. Ponto único de chamada do efeito: é onde um
+## segundo efeito de PowerUp entraria, sem tocar no handler.
+func _apply_resistance() -> void:
+	if not _powerup_resistance_active:
+		return
+	for node in get_tree().get_nodes_in_group("bullets"):
+		if node is Bullet:
+			(node as Bullet).enable_resistance()
 
 
 func _on_bullet_ricochet(bullet: Bullet, surface: Node, surface_kind: StringName, physics_frame: int) -> void:
@@ -624,6 +662,7 @@ func _reload_sandbox() -> void:
 	current_def = null
 	current_target = null
 	victory_popup.visible = false
+	_reset_powerup_state()
 	fire_button.reset_cooldown()
 	if load_state == LoadState.READY or load_state == LoadState.FAILED:
 		load_state = LoadState.COVERING
