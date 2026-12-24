@@ -316,3 +316,10 @@ theme_override_fonts/font = ExtResource("5_font")
 theme_override_font_sizes/font_size = 14
 text = "Personalizações do canhão em preparação."
 horizontal_alignment = 1
+
+[node name="PowerUpList" type="VBoxContainer" parent="Content/Margin/Body"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+alignment = 1

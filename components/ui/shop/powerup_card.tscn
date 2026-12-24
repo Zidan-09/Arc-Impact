@@ -1,0 +1,191 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://components/ui/shop/powerup_card.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://assets/font/press-start-2p/press_start_2p_regular.ttf" id="2_font"]
+[ext_resource type="Texture2D" path="res://assets/sprite/coin/coin.png" id="3_coin"]
+
+[sub_resource type="StyleBoxFlat" id="card_bg"]
+bg_color = Color(0.07, 0.03, 0.13, 0.97)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.48, 0.25, 0.84, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+shadow_color = Color(0.45, 0.18, 0.85, 0.3)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="buy_normal"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.08, 0.05, 0.13, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.48, 0.25, 0.84, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="buy_hover"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.13, 0.08, 0.22, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.63, 0.41, 0.78, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="buy_pressed"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.16, 0.08, 0.26, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.133, 0.827, 0.933, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0.133, 0.827, 0.933, 0.3)
+shadow_size = 8
+
+[sub_resource type="StyleBoxFlat" id="buy_disabled"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.06, 0.04, 0.09, 0.6)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.3, 0.2, 0.4, 0.6)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="PowerUpCard" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 130)
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("card_bg")
+script = ExtResource("1_script")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Row" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Icon" type="TextureRect" parent="Body/Row"]
+custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
+size_flags_vertical = 8
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Texts" type="VBoxContainer" parent="Body/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Body/Row/Texts"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.133, 0.827, 0.933, 1)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+text = "Resistência"
+
+[node name="Description" type="Label" parent="Body/Row/Texts"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.95, 0.9, 1, 0.85)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 2
+
+[node name="Meta" type="HBoxContainer" parent="Body/Row/Texts"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CoinIcon" type="TextureRect" parent="Body/Row/Texts/Meta"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 8
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("3_coin")
+
+[node name="Price" type="Label" parent="Body/Row/Texts/Meta"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 16
+text = "50"
+
+[node name="Count" type="Label" parent="Body/Row/Texts/Meta"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
+theme_override_colors/font_color = Color(0.95, 0.9, 1, 0.75)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 12
+text = "Disponível: 0"
+horizontal_alignment = 2
+
+[node name="Buy" type="Button" parent="Body/Row"]
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+theme_override_colors/font_color = Color(0.72, 0.5, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.4, 0.93, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.5, 0.45, 0.6, 0.6)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("buy_normal")
+theme_override_styles/hover = SubResource("buy_hover")
+theme_override_styles/pressed = SubResource("buy_pressed")
+theme_override_styles/disabled = SubResource("buy_disabled")
+text = "COMPRAR"
+
+[node name="Hint" type="Label" parent="Body"]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.961, 0.62, 0.043, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.01, 0.05, 0.9)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 10
+text = "Moedas insuficientes"
+horizontal_alignment = 2
