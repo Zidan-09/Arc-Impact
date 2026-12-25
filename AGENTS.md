@@ -87,7 +87,10 @@ screens/tests/      Probes de navegação/ciclo do editor e véu de entrada
 components/         Domínios reutilizáveis em 5 categorias por responsabilidade: gameplay/ environment/ audio/ systems/ ui/ (botões em ui/buttons/)
 components/*/*/tests/ Probes unitários do domínio (física, spawn, save, grid, câmera, som, moedas)
 components/systems/wallet/ CoinWallet — regras + saldo de moedas (user://wallet.json), estático
+components/systems/powerups/ PowerUpCatalog + PowerUpStore (user://powerups.json) + PowerUpPurchase — estáticos
 components/ui/wallet/ WalletControl (cápsula de saldo: contexto MENU x REWARD) + CoinFlight (voo de moedas no popup de vitória)
+components/ui/powerups/ PowerUpPanel + PowerUpSlot — painel expansível de PowerUps no HUD
+components/ui/shop/ PowerUpCard — card de compra na aba POWER-UPS da loja
 addons/arc_share/    Plugin Android v2 "ArcShare" (export_plugin.gd + AAR em bin/ + fonte Gradle em android_library/)
 android/             Build template do Godot (gitignored — precisa estar instalado antes do export Android)
 assets/             sprite/ audio/ font/ image/ (NUNCA criar placeholder silencioso — ver §9)
@@ -107,6 +110,9 @@ build/              Artefatos de export (APKs) — gitignored
 | `components/systems/save/`, `components/systems/settings/` | `SaveManager` (`user://save.json`), `SettingsManager` (`user://settings.json`) — estáticos, sem Nodes |
 | `components/systems/score/` | `ScoreProgressStore` (`user://score_progress.json`): melhor score/estrelas por fase; `ScoreTracker/Profile/Result` fecham a pontuação na vitória |
 | `components/systems/wallet/` | `CoinWallet` (estático): único leitor/escritor de moedas — regras de recompensa, saldo + histórico em `user://wallet.json`, migração e `spend()` |
+| `components/systems/powerups/` | `PowerUpCatalog` (defs declarativas: nome/descrição/preço/ícone, `ids()` limita a `MAX_VISIBLE=5`), `PowerUpStore` (estático: inventário em `user://powerups.json`, add/consume/counts), `PowerUpPurchase` (transação `buy`: spend → add → credit) |
+| `components/ui/powerups/` | `PowerUpPanel` (expand/collapse animado, slots do catálogo, `set_activated`/`reset`) + `PowerUpSlot` (estado zerado/usado) |
+| `components/ui/shop/` | `PowerUpCard` (card da loja: preço/contagem/disabilita por saldo, sinal `buy_pressed`, hint "Moedas insuficientes") |
 | `components/gameplay/` | `cannon/`, `bullet/`, `obstacles/`, `target/`, `trajectory-line/`, `impact-text/`, `camera/` (`GameCamera` pan/zoom com limites dinâmicos), `cannon-controller/` (harness legado) — mecânica + física |
 | `components/environment/` | `background/`, `floor/`, `structure/`, `barrier/` — cenário estático da fase |
 | `components/audio/` | `background-music/`, `impact-sound/`, `interface-sound/` — gerenciadores de áudio |
@@ -211,7 +217,7 @@ Sem `CollisionShape2D` (bala atravessa). Duas `Area2D` (mask só balas): `Gravit
 - Popup: `show_victory`, `show_defeat_popup`, `show_pause_popup`, `show_sandbox_popup` ("VITÓRIA (TESTE)", sem Próxima). Pause: `get_tree().paused=true`, `PROCESS_MODE_ALWAYS`.
 - Áudio: música `Music` bus (`default_bus_layout.tres`), `VOLUME_DB=-6.0`, loop em runtime; SFX no Master; volumes via `SettingsManager` (`apply_audio`, `level_to_db_gain`).
 
-### 5.7 Persistência (5 arquivos separados — nunca misturar)
+### 5.7 Persistência (6 arquivos separados — nunca misturar)
 
 | Arquivo | Dono | Conteúdo |
 |---|---|---|
@@ -220,10 +226,11 @@ Sem `CollisionShape2D` (bala atravessa). Duas `Area2D` (mask só balas): `Gravit
 | `user://custom_levels.json` | `CustomLevelStore` | `{version, levels:[...]}` — máx 50 fases; mesmo protocolo atômico |
 | `user://score_progress.json` | `ScoreProgressStore` | `{version, levels: {"<level>": {best_score, best_stars}}}` — monotônico por campo (`maxi`), grava só com mudança real |
 | `user://wallet.json` | `CoinWallet` | `{version, coins, levels: {"<level>": {stars, coins}}}` — saldo e histórico gravados juntos na mesma escrita atômica; invariante `coins == Σ levels[*].coins` |
+| `user://powerups.json` | `PowerUpStore` | `{version, powerups: {"<id>": n}}` — inventário de PowerUps; mesmo protocolo atômico; **reset da home NÃO zera** (compras são permanentes) |
 
-Reset da home (`reset_button.gd`) zera os **3 domínios de progresso**: `save.json`, `score_progress.json` e `wallet.json` (`settings.json` sobrevive).
+Reset da home (`reset_button.gd`) zera os **3 domínios de progresso**: `save.json`, `score_progress.json` e `wallet.json` (`settings.json` e `powerups.json` sobrevivem).
 
-Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wallet.json`; vitória sandbox não avança campanha nem aparece no mapa.
+Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wallet.json`/`powerups.json`; vitória sandbox não avança campanha nem aparece no mapa.
 
 ### 5.8 Sandbox / níveis personalizados
 
@@ -245,6 +252,18 @@ Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wall
 - **Visibilidade por contexto centralizada no `WalletControl`** (`@export reward_only`): menu (home) = sempre visível; partida (`game.tscn` seta `reward_only = true`) = nasce **oculta** e só aparece na concessão. `game.gd` pluga 3 chamadas no fluxo da vitória: `play_reward_granted(granted)` (mostra + contagem até o novo total, só se `granted > 0`), `complete_reward()` em `CoinFlight.arrived` (refresh + pop + saída automática após `hide_delay`) e `cancel_reward()` em `popup_hidden` (interrupção esconde na hora). Nenhum `visible` espalhado. Botão "+": nó existe mas oculto (`show_add_button = false`, sinal `add_pressed` pronto p/ loja futura).
 - `spend(amount)` existe p/ loja futura (nenhum chamador hoje); `CoinWallet.reset()` é chamado pelo botão Reset.
 
+### 5.10 PowerUps (Resistência / Indestrutível)
+
+- **Catálogo declarativo** (`PowerUpCatalog`): `DEFINITIONS` = nome, descrição, preço (50) e ícone; novo PowerUp = 1 entrada (slots do painel e cards da loja montam por `ids()`, limitado a `MAX_VISIBLE=5`). Nenhuma cena precisa ser reconstruída.
+- **Inventário** (`PowerUpStore`, estático, `user://powerups.json`): `add/consume/counts`; escrita atômica mesmo protocolo dos demais stores; `consume` com estoque insuficiente = `false` sem mudança. O store não conhece catálogo nem moedas.
+- **Compra** (`PowerUpPurchase.buy(id)` — D4): valida preço + saldo → `CoinWallet.spend` → `PowerUpStore.add`; se o `add` falha, `CoinWallet.credit` estorna — invariante "nunca item sem débito, nunca débito sem item".
+- **Efeito** (`bullet.gd::enable_resistance()`): idempotente, troca o sprite para `assets/sprite/powerups/indestructible/ball.png` (escala compensada pela razão de texturas) e faz `del_bullet(lethal=true)` não matar (vitória/limpeza continuam matando com `lethal=false`).
+- **Ativação (fluxo 4.1 em `game.gd::_on_powerup_activated`)** — 6 guards antes do consumo: (1) sandbox retorna; (2) `load_state != READY`/`_loading`/pausa retorna; (3) `game_over`/`won` retorna; (4) `_powerup_resistance_active` já true retorna (anti-duplicação); (5) `PowerUpStore.consume` false ⇒ só `refresh()` do painel; (6) só então liga a flag, protege balas existentes (`_apply_resistance`) e marca o slot "usado". Disparos novos herdam via hook `_on_bullet_fired`.
+- **Ciclo de vida (D5/D10)**: `_powerup_resistance_active` é **variável de instância** (nunca static); `_reset_powerup_state()` roda em `load_level`/`_reload_sandbox`/`_fail_load` — retry/next/derrota/vitória **não reembolsam** e não consomem; o jogador pode ativar de novo na nova tentativa com OUTRA unidade.
+- **Fase personalizada (D6, 2 camadas)**: `_mount_def` esconde o painel (`hud.set_powerup_panel_visible(not is_sandbox)`) e o handler tem a guarda 1 — inventário intocado por construção.
+- **UI**: `PowerUpPanel` no HUD (canto superior esquerdo, (24,20); `Info` deslocado p/ 76..206), expand/collapse animado (Body clip 0↔largura da Row), raiz `MOUSE_FILTER_IGNORE` e botões `STOP` (a mira não vaza). Loja: aba POWER-UPS alterna `empty_state`/`PowerUpList`; `PowerUpCard` emite `buy_pressed(id)` — **a transação mora em `shop.gd`** (componente apresenta, tela valida); COMPRAR usa `disabled` real quando `balance < price`, hint "Moedas insuficientes" só se `buy()` retornar false.
+- Reset da home **não** zera `powerups.json` (compras são permanentes).
+
 ## 6. Convenções de desenvolvimento
 
 - `class_name` em managers e dados (`Bullet`, `Cannon`, `Target`, `Obstacle`, `GridState`, `MaterialRules`, `SaveManager`, `SettingsManager`, `CustomLevel*`, `GameCamera`...). Telas (`game.gd`, `levels.gd`) sem `class_name`, referenciadas por `preload`.
@@ -264,7 +283,7 @@ Sandbox nunca escreve em `save.json`/`settings.json`/`score_progress.json`/`wall
 
 Probes existentes (não apagar): `components/*/*/tests/*_test.gd`, `components/*/*/tests/*_probe.gd`, `screens/tests/*.gd`, `tests/probes/_probe_*.gd`.
 
-Regressões conhecidas pré-existentes (verificadas com `git stash` + rerun — não são deste ambiente nem do trabalho atual): `grid_generator_test` (exit 60, casos de pose do canhão), `builder_test` (exit 1, "céu desalinhado"), `material_rules_test` (exit 1, 3 checks), aviso `Structure.tscn` UID inválido. Ao ver esses falharem, confirmar com stash antes de investigar como regressão.
+Regressões conhecidas pré-existentes (verificadas com `git stash` + rerun — não são deste ambiente nem do trabalho atual): `grid_generator_test` (exit 60, casos de pose do canhão), `builder_test` (exit 1, "céu desalinhado"), `material_rules_test` (exit 1, 3 checks), `stone_impact_test` (exit 1, "metal centro 2000 px/s => 2 hits"), `impact_sound_test` (exit 2: glass não inicia no transiente + floor spam no repouso — confirmados no worktree base `e376921`), aviso `Structure.tscn` UID inválido. Ao ver esses falharem, confirmar com stash/worktree do base antes de investigar como regressão.
 
 Antes de concluir qualquer tarefa:
 
@@ -275,7 +294,8 @@ Antes de concluir qualquer tarefa:
 5. Se mexeu em espinho: `spike_impact_test` (ponta mata em 400/2000/6000 px/s, placa atravessa viva, rasante via `body_entered`, espinho 180° mata subindo, indestrutível 2 tiros sem shards), `_probe_spike_gen` (rampa 0 antes da 15, ancoragem/rotação ≥15), `seed_share_test` (4 orientações no codec/dict/def), `sandbox_hard_path_test` (UNANCHORED/BLOCKED), e conferir que fases 1–14 continuam byte-idênticas (`_probe_spike_baseline` diff vs baseline).
 6. Se mexeu em moedas/vitória/UI do popup: `coin_wallet_test`, `score_progress_store_test`, `game_popup_test`, `level_select_test`, `_probe_star_anim`, `_probe_coin_flight`, `_probe_victory_coins` (E2E: vitória → voo → saldo; faz backup/restore dos saves reais), `_probe_wallet_layout`, `_probe_wallet_reward` (estados da cápsula); p/ verificação visual, `_probe_wallet_screenshot` **janelado** (captura home/gameplay/recompensa em PNG no temp).
 7. Se mexeu em Sandbox: ciclo criar→testar→editar→retestar→exportar→importar + vitória sandbox sem alterar `save.json`.
-8. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
+8. Se mexeu em PowerUps/loja: `powerup_store_test`, `powerup_purchase_test`, `resistance_test`, `_probe_powerup_panel` (HUD + fluxo 4.1 parcial), `_probe_shop_powerup` (card/compra/bloqueio), `_probe_powerup_flow` (E2E: semear → ativar → balas protegidas → duplicado bloqueado → retry zera → personalizada intacta; faz backup/restore dos saves), `_probe_shop_nav`, smoke `shop.tscn`.
+9. Regressão procedural: fases 1–20 + fallback geram igual (`grid_ascii`/`to_dict()` bit-idênticos) quando a mudança não é no gerador.
 
 ## 8. Regras para agentes de IA (obrigatórias)
 

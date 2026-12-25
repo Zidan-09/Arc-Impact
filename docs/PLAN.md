@@ -620,16 +620,16 @@ que nada sobrepõe em 1280×720 e em outra proporção.
 ## 10. Fases de implementação
 
 > Cada fase = 1 commit (código + probes/docs dela juntos). Caixa de conclusão em `[ ]`,
-> alterada para `[feito]` **somente** após implementação + testes + commit, com o hash
-> registrado. **Nenhuma fase está marcada nesta etapa de planejamento.**
+> alterada para `[x]` **somente** após implementação + testes + commit, com o hash
+> registrado. **Concluído em 25/12/2026: todas as 7 fases implementadas, testadas e commitadas.**
 
-- [ ] **Fase 1 — Preparação: assets e baseline**
-- [ ] **Fase 2 — Gerenciamento e inventário de PowerUps**
-- [ ] **Fase 3 — Efeito Indestrutível nos disparos**
-- [ ] **Fase 4 — Interface expansível de PowerUps no HUD**
-- [ ] **Fase 5 — Integração com a loja (compra por 50 moedas)**
-- [ ] **Fase 6 — Restrição de fases personalizadas e ciclo de vida**
-- [ ] **Fase 7 — Testes de integração, regressão e validação final**
+- [x] **Fase 1 — Preparação: assets e baseline** (`d8e942d`)
+- [x] **Fase 2 — Gerenciamento e inventário de PowerUps** (`49dc927`)
+- [x] **Fase 3 — Efeito Indestrutível nos disparos** (`b2112fb`)
+- [x] **Fase 4 — Interface expansível de PowerUps no HUD** (`a9a8a18`)
+- [x] **Fase 5 — Integração com a loja (compra por 50 moedas)** (`11422f9`)
+- [x] **Fase 6 — Restrição de fases personalizadas e ciclo de vida** (`f0d1ee5`)
+- [x] **Fase 7 — Testes de integração, regressão e validação final** (commit desta atualização)
 
 ---
 
